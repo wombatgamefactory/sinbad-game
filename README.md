@@ -2,7 +2,7 @@
 
 A trick-taking card game for 2 to 5 players (best with 3 or 4), played in the browser. About 25 to 35 minutes a game, ages 10 and up.
 
-*Every serpent bites. Every serpent steers.* Eight islands, four cargoes, one ship. The island where Sinbad stops sets the trumps and the prize, and after every trick he sails on, one island for every serpent in it. Win the cubes, dodge the serpents, and steer him somewhere that suits your hand.
+*Sail for silver. Come back for gold.* Eight islands, four cargoes, one ship. The island where Sinbad stops sets the trumps and the prize, and after every trick he sails on, one island for every serpent in it. Win the cubes, dodge the serpents, and steer him somewhere that suits your hand.
 
 **Play it online: <https://www.wombatgamefactory.com/sinbad-game/>**
 
@@ -20,7 +20,7 @@ A trick-taking card game for 2 to 5 players (best with 3 or 4), played in the br
 - **Scoring.** A voyage (one deal) scores +1 for every trick you won, +1 for every silver cube, +2 for every gold cube and -1 for every serpent on the cards you won. Scores can go negative.
 - A game is one voyage per player (four voyages at two players), and the deal passes left each time. The highest total wins. If totals are tied, the tied player with the most points in the final voyage wins; if that is level too, the win is shared.
 
-The printed rule book is in [`rules/`](rules/sinbad-rule-book-v9.pdf), and the page has a short how-to-play.
+The printed rule book is in [`rules/`](rules/sinbad-rule-book-v10.pdf), and the page has a short how-to-play.
 
 ## What is in the game
 

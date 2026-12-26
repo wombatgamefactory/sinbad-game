@@ -176,7 +176,7 @@ export function landingHtml(levels, setup = DEFAULT_SETUP, message = '') {
       <h1 class="sr-only">${esc(GAME_NAME)}</h1>
       <div class="hero__text">
         <p class="hero__hook">${esc(GAME_TAGLINE)}</p>
-        <p class="hero__sub">A trick-taking card game of the seven seas for ${esc(AT_A_GLANCE.players)} players. Win the treasure on Sinbad's island before the serpents sail him away from it. Play against bots or friends in your browser.</p>
+        <p class="hero__sub">A trick-taking card game for ${esc(AT_A_GLANCE.players)} players, where the trump suit is wherever the ship is anchored. Win silver, then gold, and mind the serpents. Play against bots or friends in your browser.</p>
       </div>
     </header>
     <ul class="stats" aria-label="At a glance">
