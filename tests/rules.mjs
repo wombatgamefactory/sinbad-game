@@ -1,18 +1,18 @@
 // rules.mjs - one check (or a few) per rule of the numbered rules list, named by its number:
-// components, structure, the voyage start and mooring, the trick (ladder, trade, tie, sail), scoring,
-// the game end and tiebreak, the rulings, the order of events, the player view, card
-// conservation, the five Playtest switches and the constants. Full games, deal rotation, totals and the
-// tiebreak are tested here with hand-made states (the Python plays single voyages only, spec D1).
+// components, structure, the voyage start, the trick (follow, trump, discard, the winner, the sail and the
+// next trumps), scoring, the game end and tiebreak, the order of events, the player view, card
+// conservation, the Playtest switches and the constants. Full games, deal rotation, totals and the
+// tiebreak are tested here with hand-made states (the Python plays single voyages only).
 // It is the executable form of the rules. Semantics: PERMANENTLY GREEN. Exit 1 on any failure.
 
 import {
   startGame, createGame, applyAction, getValidActions, getPlayBlockReason, getActionBlockReason, trickWinner, gameResult,
-  viewFor, legalActionsFromView, shownVoids, unknownCards, determinise, dealRespectingVoids, nextIslands,
+  viewFor, legalActionsFromView, shownVoids, unknownCards, determinise, dealRespectingVoids,
   makeRng, rngNext, rngInt, shuffle, deriveSeed, forkRng, hashSeed, rngPick,
   playableCards, fullDeck, sortCards, cardName, listCardNames, isCard, cardFace, cardSerpents, isSerpentCard, allIslandFaces, playMode,
-  VARIANTS, DEFAULT_RULES, CONSTANTS, SUITS, CARGOES, resolveVariants, rulesCode, deriveParams, describeEvent, mooringOrderFor,
+  VARIANTS, DEFAULT_RULES, CONSTANTS, SUITS, CARGOES, resolveVariants, rulesCode, deriveParams, describeEvent, hasTwins, trumpsOf, sailTarget,
 } from '../src/engine/index.js';
-import { suite, position, play, conservation, roundTrip, same, throws, RING6 } from './lib.mjs';
+import { suite, position, play, conservation, roundTrip, same, throws, RING } from './lib.mjs';
 
 const { check, done } = suite('rules');
 const types = (evs) => evs.map((e) => e.type);
@@ -32,7 +32,7 @@ function fullGame(opts, choose = null) {
     all.push(...applyAction(state, a));
     const c = conservation(state);
     if (!c.ok && consOk) { consOk = false; problem = c.problem; }
-    if (!['moor', 'play', 'over'].includes(state.phase) && consOk) { consOk = false; problem = `returned in phase ${state.phase}`; }
+    if (!['play', 'over'].includes(state.phase) && consOk) { consOk = false; problem = `returned in phase ${state.phase}`; }
     steps++;
   }
   return { state, events: all, consOk, problem };
@@ -72,20 +72,19 @@ function fullGame(opts, choose = null) {
 
 // ---------- R13 variants table, rules code ----------
 {
-  check('R13 exactly the five switches moor, tie, trade, voyages, scoring, in rules code order', same(VARIANTS.map((v) => v.code), ['moor', 'tie', 'trade', 'voyages', 'scoring']));
-  check('R13 values, defaults first', same(VARIANTS.map((v) => v.values), [['clockwise', 'score'], ['first', 'real'], ['mandatory', 'optional'], ['players', 'four'], ['tricks', 'serpents']]) && VARIANTS.every((v) => v.default === v.values[0]));
+  check('R13 exactly the three switches twins, voyages, scoring, in rules code order', same(VARIANTS.map((v) => v.code), ['twins', 'voyages', 'scoring']));
+  check('R13 values, defaults first', same(VARIANTS.map((v) => v.values), [['any', 'apart'], ['players', 'four'], ['tricks', 'serpents']]) && VARIANTS.every((v) => v.default === v.values[0]));
   check('R13 every row has the fields the panel needs and every value is implemented', VARIANTS.every((v) => v.id && v.name && v.code && v.label && v.description && v.values.includes(v.default)
     && v.values.every((x) => v.valueLabels[x] && v.implemented.includes(x))));
-  check('R13 resolveVariants fills the defaults', same(resolveVariants({}), DEFAULT_RULES) && same(DEFAULT_RULES, { MOOR: 'clockwise', TIE: 'first', TRADE: 'mandatory', VOYAGES: 'players', SCORING: 'tricks' }));
-  check('R13 an unknown rule is refused', throws(() => resolveVariants({ NOPE: '1' }), /Unknown rule/));
-  check('R13 a value that is not allowed is refused', throws(() => resolveVariants({ TIE: 'last' }), /must be one of/));
+  check('R13 resolveVariants fills the defaults', same(resolveVariants({}), DEFAULT_RULES) && same(DEFAULT_RULES, { TWINS: 'any', VOYAGES: 'players', SCORING: 'tricks' }));
+  check('R13 an unknown rule is refused (the retired switches too)', throws(() => resolveVariants({ NOPE: '1' }), /Unknown rule/) && throws(() => resolveVariants({ TRADE: 'optional' }), /Unknown rule/));
+  check('R13 a value that is not allowed is refused', throws(() => resolveVariants({ TWINS: 'last' }), /must be one of/));
   const table = [{ id: 'V9', name: 'X', code: 'x', values: ['a', 'b'], implemented: ['a'], default: 'a' }];
   check('R13 a declared but unimplemented value is refused', throws(() => resolveVariants({ X: 'b' }, table), /not implemented/));
   check('R13 rules_code: standard is std at every count', [2, 3, 4, 5].every((n) => rulesCode(resolveVariants({}), n) === 'std'));
-  check('R13 rules_code: one switch is code-value', rulesCode(resolveVariants({ MOOR: 'score' }), 4) === 'moor-score' && rulesCode(resolveVariants({ VOYAGES: 'four' }), 4) === 'voyages-four');
-  check('R13 rules_code: switches joined by + in the fixed order', rulesCode(resolveVariants({ SCORING: 'serpents', MOOR: 'score', TRADE: 'optional', TIE: 'real', VOYAGES: 'four' }), 3) === 'moor-score+tie-real+trade-optional+voyages-four+scoring-serpents'
-    && rulesCode(resolveVariants({ TRADE: 'optional', MOOR: 'score' })) === 'moor-score+trade-optional');
-  check('R13.7 the state carries the rules code', createGame({ seed: 1, players: 3, rules: { TIE: 'real' } }).rulesCode === 'tie-real' && createGame({ seed: 1, players: 3 }).rulesCode === 'std');
+  check('R13 rules_code: one switch is code-value', rulesCode(resolveVariants({ TWINS: 'apart' }), 4) === 'twins-apart' && rulesCode(resolveVariants({ VOYAGES: 'four' }), 4) === 'voyages-four');
+  check('R13 rules_code: switches joined by + in the fixed order', rulesCode(resolveVariants({ SCORING: 'serpents', TWINS: 'apart', VOYAGES: 'four' }), 3) === 'twins-apart+voyages-four+scoring-serpents');
+  check('R13 the state carries the rules code', createGame({ seed: 1, players: 3, rules: { TWINS: 'apart' } }).rulesCode === 'twins-apart' && createGame({ seed: 1, players: 3 }).rulesCode === 'std');
 }
 
 // ---------- R2 structure, R3.2 deal table, R14 constants ----------
@@ -96,10 +95,10 @@ function fullGame(opts, choose = null) {
     check(`R3.2 / R2.1 ${n}p: ${want[n][0]} cards each, ${want[n][1]} set aside, ${want[n][2]} voyages`, p.handSize === want[n][0] && p.setAside === want[n][1] && p.handsPerGame === want[n][2]);
     const g = createGame({ seed: 10 + n, players: n });
     check(`R3.2 ${n}p: the deal gives ${want[n][0]} different cards to each, ${want[n][1]} set aside`, g.hands.every((h) => h.length === want[n][0]) && new Set(g.hands.flat()).size === n * want[n][0] && g.setAside.length === want[n][1] && conservation(g).ok);
-    check(`R13.4 VOYAGES=four ${n}p: four voyages`, deriveParams(resolveVariants({ VOYAGES: 'four' }), n).handsPerGame === 4);
+    check(`R13.2 VOYAGES=four ${n}p: four voyages`, deriveParams(resolveVariants({ VOYAGES: 'four' }), n).handsPerGame === 4);
   }
   check('R14 constants', same(CONSTANTS.HAND_SIZE_BY_COUNT, { 2: 13, 3: 13, 4: 10, 5: 8 }) && same(CONSTANTS.VOYAGES_BY_COUNT, { 2: 4, 3: 3, 4: 4, 5: 5 })
-    && same(CONSTANTS.SERPENTS_BY_NUMBER, { 1: 1, 10: 2 }) && CONSTANTS.TRICK_POINTS === 1 && CONSTANTS.SERPENT_POINTS === -1 && CONSTANTS.SAIL_STEP === 1 && deriveParams(resolveVariants({}), 4).islands === 8);
+    && same(CONSTANTS.SERPENTS_BY_NUMBER, { 1: 1, 10: 2 }) && CONSTANTS.TRICK_POINTS === 1 && CONSTANTS.SERPENT_POINTS === -1 && CONSTANTS.ISLANDS_PER_SERPENT === 1 && deriveParams(resolveVariants({}), 4).islands === 8);
   const dealers = new Set(Array.from({ length: 40 }, (_, i) => createGame({ seed: `fd${i}`, players: 4 }).firstDealer));
   check('R2.2 the first dealer is drawn from the seed (repeatable, every seat possible)', dealers.size === 4 && createGame({ seed: 'x', players: 4 }).firstDealer === createGame({ seed: 'x', players: 4 }).firstDealer);
   check('R2.2 an explicit first dealer is used; a bad one is refused', createGame({ seed: 1, players: 3, firstDealer: 2 }).dealer === 2 && throws(() => createGame({ seed: 1, players: 3, firstDealer: 3 })));
@@ -135,7 +134,7 @@ for (const n of [2, 3, 4, 5]) {
   const g = createGame({ seed: 'reset', players: 4, firstDealer: 0 });
   const rng = makeRng(5);
   while (g.handNo === 0) applyAction(g, rngPick(rng, getValidActions(g)));
-  check('R2.6 a new voyage: ships unmoored, piles and rows empty, counts 0, no trick, phase moor', g.phase === 'moor' && g.ships.every((x) => x === null) && g.serpentRows.every((r) => r.length === 0)
+  check('R2.6 a new voyage: the ship on the first island, piles and rows empty, counts 0, no trick, the dealer\'s left to lead', g.phase === 'play' && g.ship === 0 && g.toAct === 2 && g.leader === 2 && g.serpentRows.every((r) => r.length === 0)
     && g.wonPiles.every((r) => r.length === 0) && g.tricksWon.every((x) => x === 0) && g.serpentsTaken.every((x) => x === 0) && g.trick === null && g.trickNo === 0 && g.tricks.length === 0);
   check('R2.5 scores carry over to the next voyage', same(g.totals, g.handLog[0].scores) && g.hands.every((h) => h.length === 10));
   check('R2.7 a new game starts at 0, no voyage played', createGame({ seed: 2, players: 3 }).totals.every((t) => t === 0) && createGame({ seed: 2, players: 3 }).handLog.length === 0);
@@ -149,169 +148,140 @@ for (const n of [2, 3, 4, 5]) {
     if (g.ring.some((c, k) => g.ring[(k + 1) % 8] === c)) adj++;
   }
   check('R3.1 every ring holds two islands of each cargo and all 8 faces', ok);
-  check('R3.1 / R7.9 twin islands may sit together', adj > 0, `${adj}`);
-  const g = createGame({ seed: 1, players: 4, deals: [{ hands: [fullDeck().slice(0, 10), fullDeck().slice(10, 20), fullDeck().slice(20, 30), fullDeck().slice(30, 40)], ring: RING6 }] });
-  check('fixed deal: hands and ring as given (cargo ids get faces a then b)', same(g.ring, RING6) && g.islandFaces[0] === 'island-spice-a' && g.islandFaces[4] === 'island-spice-b' && same(g.hands[0], fullDeck().slice(0, 10)));
+  check('R3.1 matching islands may be neighbours', adj > 0, `${adj}`);
+  const g = createGame({ seed: 1, players: 4, deals: [{ hands: [fullDeck().slice(0, 10), fullDeck().slice(10, 20), fullDeck().slice(20, 30), fullDeck().slice(30, 40)], ring: RING }] });
+  check('fixed deal: hands and ring as given (cargo ids get faces a then b)', same(g.ring, RING) && g.islandFaces[1] === 'island-spice-a' && g.islandFaces[7] === 'island-spice-b' && same(g.hands[0], fullDeck().slice(0, 10)));
   check('fixed deal: a bad ring is refused', throws(() => createGame({ seed: 1, players: 4, deals: [{ hands: g.handLog.length ? [] : [fullDeck().slice(0, 10), fullDeck().slice(10, 20), fullDeck().slice(20, 30), fullDeck().slice(30, 40)], ring: ['spice', 'spice', 'spice', 'amber', 'silk', 'pearls', 'silk', 'amber'] }] }), /two|2 islands/));
 }
 
 // ---------- R3.3 set-aside ----------
 {
-  // 3p: the one set-aside card is a 10: its 2 serpents play no part (R7.14).
+  // 3p: the one set-aside card is a 10: its 2 serpents play no part .
   const all = fullDeck();
   const aside = 'amber-10';
   const rest = all.filter((c) => c !== aside);
-  const g = createGame({ seed: 3, players: 3, firstDealer: 2, deals: [{ hands: [rest.slice(0, 13), rest.slice(13, 26), rest.slice(26, 39)], ring: RING6 }] });
+  const g = createGame({ seed: 3, players: 3, firstDealer: 2, deals: [{ hands: [rest.slice(0, 13), rest.slice(13, 26), rest.slice(26, 39)], ring: RING }] });
   check('R3.3 the set-aside card is held aside', same(g.setAside, [aside]));
   check('R9.7 the view shows only the set-aside count', viewFor(g, 0).setAsideCount === 1 && !JSON.stringify(viewFor(g, 0)).includes(aside) && !('setAside' in viewFor(g, 0)));
   const rng = makeRng(9);
   while (g.handNo === 0) applyAction(g, rngPick(rng, getValidActions(g)));
-  check('R3.3 / R7.14 a set-aside serpent card plays no part: 10 serpents taken, not 12', g.handLog[0].serpentsTaken.reduce((a, b) => a + b, 0) === 10 && g.handLog[0].setAside === 1);
+  check('R3.3 a set-aside serpent card plays no part: 10 serpents taken, not 12', g.handLog[0].serpentsTaken.reduce((a, b) => a + b, 0) === 10 && g.handLog[0].setAside === 1);
 }
 
-// ---------- R3.5 - R3.8 mooring ----------
+// ---------- R3.5 the ship and the first trumps ----------
 {
-  const { state: g, events } = startGame({ seed: 'moor', players: 4, firstDealer: 1 });
-  check('R8.3 a voyage starts: voyage-started, then ring-laid, then the mooring phase', same(types(events), ['game-started', 'voyage-started', 'ring-laid']) && g.phase === 'moor');
-  check('R3.5 mooring order: clockwise from the dealer\'s left', same(g.mooringOrder, [2, 3, 0, 1]) && g.toAct === 2 && same(events[1].mooringOrder, [2, 3, 0, 1]));
-  check('R3.6 / R15.1 a mooring is one of 8 islands; never auto', same(getValidActions(g), Array.from({ length: 8 }, (_, i) => ({ type: 'moor', island: i }))));
-  check('R3.6 a card cannot be played while mooring; a bad island is refused', getActionBlockReason(g, { type: 'play', card: g.hands[2][0] }) !== null && getActionBlockReason(g, { type: 'moor', island: 8 }) !== null && getActionBlockReason(g, { type: 'moor', island: 1.5 }) !== null);
-  const e1 = applyAction(g, { type: 'moor', island: 5 });
-  check('R3.6 a mooring is an event, and nothing is auto-played', e1.length === 1 && e1[0].type === 'ship-moored' && e1[0].seat === 2 && e1[0].island === 5 && e1[0].cargo === g.ring[5] && !e1[0].auto);
-  const v3 = viewFor(g, 3);
-  check('R3.6 / R9.3 moorings are public as made: the next seat sees the first ship', v3.ships[2] === 5 && v3.ships[3] === null && v3.phase === 'moor' && legalActionsFromView(v3).length === 8);
-  const e2 = applyAction(g, { type: 'moor', island: 5 });
-  check('R3.5 / R7.10 ships may share an island', g.ships[3] === 5 && same(e2[0].sharedWith, [2]));
-  applyAction(g, { type: 'moor', island: 0 });
-  const e4 = applyAction(g, { type: 'moor', island: 7 });
-  check('R3.7 every ship moored: phase play, the dealer\'s left leads', g.phase === 'play' && g.toAct === 2 && g.leader === 2 && e4.some((e) => e.type === 'ships-moored'));
-  check('R3.8 each ship\'s next island is public', same(nextIslands(g), [1, 0, 6, 6]) && same(viewFor(g, 0).nextIslands, [1, 0, 6, 6]));
-  check('R3.6 a mooring is refused once play begins', getActionBlockReason(g, { type: 'moor', island: 1 }) !== null);
+  const { state: g, events } = startGame({ seed: 'start', players: 4, firstDealer: 1 });
+  check('R8.3 a voyage starts: voyage-started, then ring-laid, then the first lead', same(types(events), ['game-started', 'voyage-started', 'ring-laid']) && g.phase === 'play');
+  check('R3.5 the ship starts on the first island laid; its cargo is trumps', g.ship === 0 && trumpsOf(g) === g.ring[0] && events[2].ship === 0 && events[2].trumps === g.ring[0]);
+  check('R3.7 the dealer\'s left leads, and may lead any card', g.toAct === 2 && g.leader === 2 && getValidActions(g).length === 10);
+  check('R4.1 the only action is a card', getActionBlockReason(g, { type: 'moor', island: 1 }) !== null && getActionBlockReason(g, null) !== null && getActionBlockReason(g, { type: 'play' }) !== null);
+  check('R9.3 the ship and the trumps are public', viewFor(g, 0).ship === 0 && viewFor(g, 0).trumps === g.ring[0]);
 }
 
-// ---------- R4 the trick: the worked example (R11) ----------
+// ---------- R4 the trick: the rule book's worked examples ----------
 {
-  // Ava 0 at island 1 (Spice), Ben 1 at 2 (Silk), Cleo 2 at 3 (Pearls), Dev 3 at 7 (Silk). Ava leads.
-  const g = position({ hands: [['spice-4', 'pearls-2', 'pearls-3'], ['spice-7', 'silk-3', 'silk-4'], ['amber-10', 'silk-2', 'amber-4'], ['silk-5', 'silk-8', 'amber-5']], ships: [0, 1, 2, 6], leader: 0 });
-  check('R4.1 the leader may lead any card', same(getValidActions(g).map((a) => a.card), ['pearls-2', 'pearls-3', 'spice-4']));
+  // Loretta 0, Charles 1, Jean 2, Alan 3. Sinbad is at island 1 (Silk).
+  const g = position({ hands: [['spice-4', 'amber-3', 'silk-2'], ['spice-7', 'amber-6', 'silk-3'], ['amber-10', 'amber-9', 'silk-4'], ['pearls-1', 'pearls-4', 'silk-5']], leader: 0 });
+  check('R4.2 trumps are the cargo of the ship\'s island', trumpsOf(g) === 'silk');
   const e1 = applyAction(g, { type: 'play', card: 'spice-4' });
-  const ben = e1.find((e) => e.seat === 1);
-  check('R4.3 rung 1: Ben holds Spice and must follow (his only Spice auto-plays)', ben && ben.mode === 'follow' && ben.auto && ben.card === 'spice-7');
-  check('R4.2 / R7.5 the leader\'s card is a lead (her island is Spice too) and the 4 is clean: no sail later', e1[0].mode === 'lead' && e1[0].islandCargo === 'spice' && !e1.some((e) => e.type === 'sailed' && e.seat === 0));
-  check('R4.3 rung 3: Cleo (no Spice, no Pearls) may discard anything', same(getValidActions(g).map((a) => a.card), ['silk-2', 'amber-4', 'amber-10']));
+  const charles = e1.find((e) => e.seat === 1);
+  check('R4.3 a player who holds the led cargo must follow (his only Spice auto-plays, although he holds a trump)', charles && charles.mode === 'follow' && charles.auto && charles.card === 'spice-7');
+  check('R4.3 a player with none of the led cargo may play anything', same(getValidActions(g).map((a) => a.card), ['silk-4', 'amber-9', 'amber-10']));
   applyAction(g, { type: 'play', card: 'amber-10' });
-  check('R4.3 rung 2 / R4.4: Dev (no Spice, Silk island) must trade Silk: only the rank is his', same(getValidActions(g).map((a) => a.card), ['silk-5', 'silk-8']) && /island demands Silk/.test(getPlayBlockReason(g, 3, 'silk-5') || 'island demands Silk'));
-  const e3 = applyAction(g, { type: 'play', card: 'silk-5' });
-  const trade = e3.find((e) => e.type === 'card-played');
-  check('R4.5 / R4.17 the trade is laid sideways and counts as Spice', trade.mode === 'trade' && trade.sideways && trade.countsAs === 'spice' && trade.ledSuit === 'spice');
-  check('R8.1 trick events in order: card-played, trick-won, serpent-taken, sailed x2', same(types(e3), ['card-played', 'trick-won', 'serpent-taken', 'sailed', 'sailed']));
+  check('R4.3 trumping is a choice, never forced', same(getValidActions(g).map((a) => a.card), ['pearls-1', 'pearls-4', 'silk-5']));
+  check('R4.10 the ship does not move during a trick', g.ship === 0 && g.trick.trumps === 'silk');
+  const e3 = applyAction(g, { type: 'play', card: 'pearls-1' });
+  check('R8.1 trick events in order: card-played, trick-won, serpent-taken, sailed', same(types(e3).slice(0, 4), ['card-played', 'trick-won', 'serpent-taken', 'sailed']));
   const won = e3.find((e) => e.type === 'trick-won');
-  check('R4.7 highest counting as Spice wins: Ben\'s 7 (Dev\'s 5 lower, Cleo\'s discard does not count)', won.winner === 1 && won.card === 'spice-7' && !won.tie);
-  check('R4.9 the Amber 10 lies face up in front of Ben; the rest face down', same(g.serpentRows[1], ['amber-10']) && same(sortCards(g.wonPiles[1]), ['silk-5', 'spice-4', 'spice-7']) && g.tricksWon[1] === 1 && g.serpentsTaken[1] === 2);
-  const sails = e3.filter((e) => e.type === 'sailed');
-  check('R4.10 Cleo and Dev sail one island clockwise (3 -> 4, 7 -> 8), both to Amber; Ava and Ben stay', same(sails.map((s) => [s.seat, s.from, s.to, s.cause, s.toCargo]), [[2, 2, 3, 'discard', 'amber'], [3, 6, 7, 'trade', 'amber']]) && same(g.ships, [0, 1, 3, 7]));
-  check('R3.8 routes after: Cleo\'s next stop is Spice (island 5), Dev\'s is Spice (island 1, wrapping)', same(nextIslands(g).slice(2), [4, 0]) && g.ring[4] === 'spice' && g.ring[0] === 'spice');
+  check('R4.7 no trump in the trick: the highest card of the led cargo wins; discards never do', won.winner === 1 && won.card === 'spice-7' && won.mode === 'follow' && won.serpents === 3);
+  check('R4.9 the serpent cards lie face up in front of the winner, the rest face down', same(g.serpentRows[1], ['amber-10', 'pearls-1']) && same(sortCards(g.wonPiles[1]), ['spice-4', 'spice-7']) && g.serpentsTaken[1] === 3);
+  const sail = e3.find((e) => e.type === 'sailed');
+  check('R4.10 three serpents sail the ship three islands: 1 -> 4, and Pearls is trumps', same([sail.from, sail.to, sail.islands, sail.fromCargo, sail.toCargo], [0, 3, 3, 'silk', 'pearls']) && g.ship === 3 && trumpsOf(g) === 'pearls');
   check('R4.11 the winner leads the next trick', g.toAct === 1 && g.leader === 1);
-  check('R5.2 / R11 Ben: 1 trick, 2 serpents = net -1 for the trick', g.tricksWon[1] * g.params.trickPoints + g.serpentsTaken[1] * g.params.serpentPoints === -1);
+  check('R5.2 Charles: 1 trick, 3 serpents = -2 so far', g.tricksWon[1] * g.params.trickPoints + g.serpentsTaken[1] * g.params.serpentPoints === -2);
+  // the second example: a trump wins a clean trick
+  applyAction(g, { type: 'play', card: 'amber-6' }); // Jean's Amber 9 is her only Amber: it follows by itself
+  check('R4.3 Jean must follow with her last Amber', g.trick.plays[1].card === 'amber-9' && g.trick.plays[1].mode === 'follow' && g.toAct === 3);
+  const e5 = applyAction(g, { type: 'play', card: 'pearls-4' });
+  const w2 = e5.find((e) => e.type === 'trick-won');
+  check('R4.7 a trump beats every card of the led cargo: the Pearls 4 beats the Amber 9', w2.winner === 3 && w2.card === 'pearls-4' && w2.mode === 'trump' && w2.serpents === 0);
+  check('R4.10 a clean trick: no sail, trumps stay', !e5.some((e) => e.type === 'sailed' && e.trickNo === 2) && tricksOf(g)[1].sail === null && tricksOf(g)[1].trumps === 'pearls');
 }
 {
-  // R7.2 the forced-10 bomb: Dev's only Silk is the 10.
-  const g = position({ hands: [['spice-4', 'pearls-2', 'pearls-3'], ['spice-7', 'silk-3', 'silk-4'], ['amber-10', 'silk-2', 'amber-4'], ['silk-10', 'pearls-5', 'pearls-6']], ships: [0, 1, 2, 6], leader: 0 });
-  play(g, 'spice-4', 'amber-10');
-  const ev = g.tricks[0];
-  const dev = ev.plays[3];
-  check('R7.2 / R4.4 the trade is mandatory even when it must win: the Silk 10 auto-plays as a trade', dev.card === 'silk-10' && dev.mode === 'trade');
-  check('R7.2 it counts as Spice and wins (10 > 7), taking Cleo\'s two serpents and its own two', ev.winner === 3 && ev.serpents === 4 && same(g.serpentRows[3], ['amber-10', 'silk-10']) && g.serpentsTaken[3] === 4);
-  check('R7.7 Dev traded and won: he sails too and leads from his new island', g.ships[3] === 7 && g.toAct === 3);
-  check('R5.6 a strict forced 10 is counted', g.voyageStats.forcedTens[3] === 1 && g.measures.forcedTens === 1 && g.measures.tradeTens === 1);
-}
-{
-  // R7.4 you can never discard your island's cargo while void in the led cargo.
-  const g = position({ players: 3, hands: [['spice-4', 'pearls-1'], ['silk-10', 'amber-3'], ['spice-2', 'pearls-2']], ships: [0, 1, 0], leader: 0 });
-  applyAction(g, { type: 'play', card: 'spice-4' });
-  const tr = tricksOf(g)[0];
-  check('R7.4 the Silk 10 was a trade (auto, the only legal card) and won the trick', tr.plays[1].card === 'silk-10' && tr.plays[1].mode === 'trade' && tr.winner === 1);
-  const h = position({ players: 3, hands: [['spice-4', 'pearls-1'], ['silk-10', 'silk-3'], ['spice-2', 'pearls-2']], ships: [0, 1, 0], leader: 0 });
-  applyAction(h, { type: 'play', card: 'spice-4' });
-  check('R4.16 a trade with several ranks is a real decision (not auto)', h.toAct === 1 && same(getValidActions(h).map((a) => a.card), ['silk-3', 'silk-10']));
-  const b = position({ players: 3, hands: [['spice-4', 'pearls-1', 'pearls-5'], ['silk-10', 'silk-3', 'amber-3'], ['spice-2', 'pearls-2', 'pearls-6']], ships: [0, 1, 0], leader: 0 });
-  applyAction(b, { type: 'play', card: 'spice-4' });
-  check('R7.4 / R9.12 void in Spice on a Silk island: Amber 3 is refused and the reason names the island', getActionBlockReason(b, { type: 'play', card: 'amber-3' }) !== null && /island demands Silk/.test(getPlayBlockReason(b, 1, 'amber-3')));
-  const f = position({ players: 3, hands: [['spice-4', 'pearls-1', 'pearls-5'], ['silk-10', 'pearls-3', 'pearls-4'], ['spice-2', 'pearls-2', 'pearls-6']], ships: [0, 1, 0], leader: 0 });
+  // R4.7 which trump wins; trumps led; trickWinner directly.
+  check('R4.7 the highest of several trumps wins', trickWinner([P(0, 'spice-9', 'lead'), P(1, 'silk-2', 'trump'), P(2, 'silk-6', 'trump'), P(3, 'spice-10', 'follow')], 'silk').seat === 2);
+  check('R4.7 trumps led: the highest trump wins, whatever else is thrown', trickWinner([P(0, 'silk-3', 'lead'), P(1, 'silk-8', 'follow'), P(2, 'amber-10', 'discard')], 'silk').seat === 1);
+  check('R4.7 a discard never wins, however high', trickWinner([P(0, 'spice-1', 'lead'), P(1, 'amber-10', 'discard')], 'silk').seat === 0);
+  check('R4.7 no plays, no winner', trickWinner([], 'silk') === null);
+  check('R4.16 what a card is', playMode('spice-2', null, 'silk') === 'lead' && playMode('silk-2', null, 'silk') === 'lead' && playMode('spice-2', 'spice', 'silk') === 'follow' && playMode('silk-2', 'silk', 'silk') === 'follow'
+    && playMode('silk-2', 'spice', 'silk') === 'trump' && playMode('amber-2', 'spice', 'silk') === 'discard' && playMode('amber-2', 'silk', 'silk') === 'discard');
+  check('R4.3 playableCards: follow if able, else the whole hand', same(playableCards(['spice-2', 'silk-4'], 'spice'), ['spice-2']) && same(playableCards(['amber-2', 'silk-4'], 'spice'), ['amber-2', 'silk-4']) && playableCards(['amber-2', 'silk-4'], null).length === 2);
+  const f = position({ players: 3, hands: [['pearls-1', 'spice-1', 'pearls-5'], ['silk-10', 'pearls-3', 'pearls-4'], ['spice-2', 'pearls-2', 'pearls-6']], leader: 0 });
   applyAction(f, { type: 'play', card: 'pearls-1' });
-  check('R9.12 a refused off-cargo card names the cargo to follow', /^Follow Pearls/.test(getPlayBlockReason(f, 1, 'silk-10') || ''));
+  check('R9.12 a refused card names the cargo to follow and the cards that do; a trump cannot jump in', /^Follow Pearls: Pearls was led, and you hold Pearls 3 and Pearls 4\./.test(getPlayBlockReason(f, 1, 'silk-10') || ''));
 }
 {
-  // R4.14 / R7.1 the island's cargo is the led cargo: holding none, discard anything, then sail.
-  const g = position({ players: 3, hands: [['spice-4', 'pearls-1'], ['amber-9', 'pearls-3'], ['spice-2', 'pearls-2']], ships: [0, 0, 1], leader: 0 });
-  applyAction(g, { type: 'play', card: 'spice-4' });
-  check('R4.14 on a Spice island with no Spice when Spice is led: the whole hand is legal', same(getValidActions(g).map((a) => a.card), ['pearls-3', 'amber-9']));
-  const ev = play(g, 'amber-9');
-  const d = ev.find((e) => e.type === 'card-played' && e.seat === 1);
-  check('R4.6 / R4.7 a discard never wins, even with a higher number (no trump)', d.mode === 'discard' && tricksOf(g)[0].winner === 0 && tricksOf(g)[0].winningCard === 'spice-4');
-  check('R4.10 / R7.1 the discard sails', ev.some((e) => e.type === 'sailed' && e.seat === 1 && e.from === 0 && e.to === 1));
-  check('R4.13 a discard is never of the led cargo nor of the island cargo', d.card.split('-')[0] !== 'spice' && d.card.split('-')[0] !== d.islandCargo);
-}
-{
-  // R7.11 no card of your cargo: no trade, discards still sail. R7.17 a clean follower (rank 2-9) stays parked.
-  const g = position({ players: 2, hands: [['amber-2', 'amber-3'], ['pearls-9', 'amber-5']], ships: [3, 7], leader: 0 });
-  const ev = play(g, 'amber-2');
-  check('R7.17 a clean follower stays parked (Amber island, Amber led)', !ev.some((e) => e.type === 'sailed' && e.trickNo === 1) && tricksOf(g)[0].sails.length === 0);
-  check('R4.10 a sail from island 8 wraps to island 1', (() => {
-    const h = position({ players: 2, hands: [['spice-2', 'spice-3'], ['pearls-9', 'silk-1']], ships: [0, 7], leader: 0 });
-    const e = play(h, 'spice-2', 'pearls-9');
-    return e.some((x) => x.type === 'sailed' && x.seat === 1 && x.from === 7 && x.to === 0);
-  })());
-}
-{
-  // R4.8 / R4.12 / R7.6 ties: a trade equal to a real card, played first, wins; two trades tie.
-  const g = position({ players: 3, hands: [['spice-4', 'amber-1', 'amber-5'], ['pearls-7', 'amber-2', 'amber-6'], ['spice-7', 'amber-3', 'amber-7']], ships: [0, 2, 0], leader: 0 });
-  const ev = play(g, 'spice-4', 'pearls-7', 'spice-7');
-  const won = ev.find((e) => e.type === 'trick-won');
-  check('R4.8 / R4.12 a trade 7 played before the real Spice 7 ties it and, first played, wins', won.winner === 1 && won.tie && won.tieBrokenBy === 'first' && won.mode === 'trade');
-  check('R7.7 the trade winner sails and leads from the new island', g.ships[1] === 3 && g.toAct === 1);
-  check('R5.6 the tie is counted', g.voyageStats.ties === 1 && g.measures.ties === 1);
-  const t = position({ players: 4, hands: [['amber-3', 'spice-1'], ['pearls-8', 'spice-2'], ['silk-8', 'spice-3'], ['amber-2', 'spice-4']], ships: [0, 2, 1, 3], leader: 0 });
-  const ev2 = play(t, 'amber-3', 'pearls-8', 'silk-8', 'amber-2');
-  const w2 = ev2.find((e) => e.type === 'trick-won');
-  check('R4.12 two trades of different cargoes tie: the first played wins', w2.winner === 1 && w2.tie && w2.card === 'pearls-8');
-  check('trickWinner: discards never count, highest counting wins', trickWinner([P(0, 'spice-4', 'lead'), P(1, 'amber-10', 'discard'), P(2, 'silk-6', 'trade')]).seat === 2 && trickWinner([]) === null);
-  check('trickWinner: the lead always counts, so a trick always has a winner', trickWinner([P(0, 'spice-1', 'lead'), P(1, 'amber-10', 'discard')]).seat === 0);
-}
-{
-  // R7.9 twin islands: sailing from one to the other keeps the cargo and forces a second trade.
-  const ring = ['spice', 'silk', 'silk', 'pearls', 'amber', 'spice', 'pearls', 'amber'];
-  const g = position({ players: 2, hands: [['spice-4', 'spice-5', 'pearls-1'], ['silk-3', 'silk-9', 'amber-4']], ring, ships: [0, 1], leader: 0 });
-  play(g, 'spice-4', 'silk-3');
-  check('R7.9 a trade on the first Silk island sails onto its twin: still Silk', g.ships[1] === 2 && g.ring[2] === 'silk');
-  check('R7.9 the next void forces a second Silk trade', g.toAct === 0 && (() => { applyAction(g, { type: 'play', card: 'spice-5' }); const t2 = tricksOf(g)[1]; return t2.plays[1].card === 'silk-9' && t2.plays[1].mode === 'trade'; })());
-}
-{
-  // R7.10 two ships on one island: each player's trade works independently.
-  const g = position({ players: 3, hands: [['spice-4', 'amber-1'], ['pearls-3', 'amber-2'], ['pearls-9', 'amber-3']], ships: [0, 2, 2], leader: 0 });
-  const ev = play(g, 'spice-4', 'pearls-3', 'pearls-9');
-  check('R7.10 both ships on the Pearls island trade and both sail', same(ev.filter((e) => e.type === 'sailed' && e.trickNo === 1).map((e) => [e.seat, e.from, e.to]), [[1, 2, 3], [2, 2, 3]]) && tricksOf(g)[0].winner === 2);
+  // R4.10 how far the ship sails, for every kind of trick (4 players, from island 1 of RING).
+  const four = (cards, ship = 0) => {
+    const g = position({ hands: cards.map((c, i) => [c, `${['silk', 'silk', 'silk', 'silk'][i]}-${i + 4}`]), ship, leader: 0 });
+    g.manualSeats = [0, 1, 2, 3];
+    const ev = play(g, ...cards);
+    return { g, t: tricksOf(g)[0], ev };
+  };
+  const go = [[['spice-4', 'spice-5', 'spice-6', 'spice-7'], 0], [['spice-1', 'spice-5', 'spice-6', 'spice-7'], 1], [['spice-10', 'spice-5', 'spice-6', 'spice-7'], 2],
+    [['spice-1', 'spice-10', 'spice-6', 'spice-7'], 3], [['spice-10', 'amber-10', 'spice-6', 'spice-7'], 4], [['spice-1', 'spice-10', 'amber-10', 'pearls-10'], 7], [['spice-10', 'amber-10', 'pearls-10', 'silk-10'], 8]];
+  check('R4.10 one island for every serpent, leads, follows, trumps and discards alike', go.every(([cards, k]) => { const { g, t } = four(cards); return g.ship === k % 8 && (k === 0 ? t.sail === null : t.sail.islands === k); }), go.map(([c]) => four(c).g.ship).join());
+  check('R4.10 the ring wraps: from island 8, two serpents reach island 2', four(['spice-10', 'spice-5', 'spice-6', 'spice-7'], 7).g.ship === 1);
+  check('R4.10 eight serpents go all the way round', four(['spice-10', 'amber-10', 'pearls-10', 'silk-10'], 5).g.ship === 5);
+  check('sailTarget: the same sum, without a game', sailTarget(6, 3, { islandsPerSerpent: 1, islands: 8 }) === 1);
+  const twin = four(['spice-1', 'spice-5', 'spice-6', 'spice-7'], 3); // island 4 -> island 5, both Pearls
+  check('R4.10 a sail to a matching island keeps the trump cargo and is not counted as a change', twin.g.ship === 4 && trumpsOf(twin.g) === 'pearls' && twin.g.measures.sails === 1 && twin.g.measures.trumpChanges === 0 && /still trumps/.test(describeEvent(twin.ev.find((e) => e.type === 'sailed'))));
 }
 {
   // R4.16 auto-play and manual seats.
-  const g = position({ players: 3, hands: [['spice-9', 'spice-8'], ['spice-2', 'amber-1'], ['amber-3', 'amber-4']], ships: [0, 0, 3], leader: 0 });
-  const ev = play(g, 'spice-9');
-  const autos = ev.filter((e) => e.type === 'card-played' && e.auto);
+  const hands = () => [['spice-9', 'spice-8'], ['spice-2', 'amber-1'], ['amber-3', 'amber-4']];
+  const g = position({ players: 3, hands: hands(), leader: 0 });
+  const autos = play(g, 'spice-9').filter((e) => e.type === 'card-played' && e.auto);
   check('R4.16 a single legal card is played at once and marked auto', autos.length === 1 && autos[0].seat === 1 && g.toAct === 2);
-  const m = position({ players: 3, hands: [['spice-9', 'spice-8'], ['spice-2', 'amber-1'], ['amber-3', 'amber-4']], ships: [0, 0, 3], leader: 0 });
+  const m = position({ players: 3, hands: hands(), leader: 0 });
   m.manualSeats = [1];
-  const ev2 = play(m, 'spice-9');
-  check('R4.16 a manual (learner) seat is left to click even a forced card', ev2.filter((e) => e.auto).length === 0 && m.toAct === 1);
+  check('R4.16 a manual (learner) seat is left to click even a forced card', play(m, 'spice-9').filter((e) => e.auto).length === 0 && m.toAct === 1);
   check('auto: manualSeats must be real seats', throws(() => startGame({ seed: 1, players: 3, manualSeats: [7] })));
-  const last = position({ players: 2, hands: [['spice-9'], ['amber-1']], ships: [0, 0], leader: 0 });
+  const last = position({ players: 2, hands: [['spice-9'], ['amber-1']], leader: 0 });
   const ev3 = play(last, 'spice-9');
   check('R4.16 the last card of a voyage auto-plays (and the voyage ends in the same call)', ev3.some((e) => e.type === 'card-played' && e.auto && e.seat === 1) && ev3.some((e) => e.type === 'voyage-ended'));
+}
+// R4.7 / R4.10 over whole random games: the winner, the sail and the trumps of every trick, worked out again here.
+for (const n of [2, 3, 4, 5]) {
+  let why = ''; let tricks = 0; let trumpWins = 0;
+  for (let k = 0; k < 8 && !why; k++) {
+    const { state: g } = fullGame({ seed: `sail-${n}-${k}`, players: n, firstDealer: k % n });
+    for (const h of g.handLog) {
+      let ship = 0;
+      for (const t of h.tricks) {
+        tricks++;
+        if (t.trumps !== h.ring[ship]) why = `trick ${t.n}: trumps ${t.trumps}, ship on ${h.ring[ship]}`;
+        const num = (c) => Number(c.split('-')[1]);
+        const pool = t.plays.some((p) => p.card.startsWith(`${t.trumps}-`)) ? t.trumps : t.plays[0].card.split('-')[0];
+        const best = t.plays.filter((p) => p.card.startsWith(`${pool}-`)).sort((a, b) => num(b.card) - num(a.card))[0];
+        if (best.seat !== t.winner) why = `trick ${t.n}: winner ${t.winner}, want ${best.seat}`;
+        if (t.winningMode === 'trump') trumpWins++;
+        const serp = t.plays.reduce((a, p) => a + (num(p.card) === 1 ? 1 : num(p.card) === 10 ? 2 : 0), 0);
+        ship = (ship + serp) % 8;
+        if ((t.sail ? t.sail.to : h.ring.length && t.sail === null ? ship : -1) !== ship || (t.sail === null) !== (serp === 0)) why = `trick ${t.n}: sail`;
+      }
+      if (h.endIsland !== ship || h.startIsland !== 0) why = 'end island';
+      if (h.setAside === 0 && h.endIsland !== 4) why = `all 12 serpents out: the ship must end opposite its start, not at ${h.endIsland}`;
+      if (h.islandsSailed !== h.serpentsTaken.reduce((a, b) => a + b, 0) || h.sails !== h.tricks.filter((t) => t.sail).length) why = 'voyage counters';
+    }
+  }
+  check(`R4.7 / R4.10 ${n}p: over 8 random games (${tricks} tricks, ${trumpWins} won by trumping in) every winner, sail and trump cargo is right`, why === '' && trumpWins > 0, why);
 }
 
 // ---------- R5 scoring, R8.2 voyage end ----------
 {
   // A hand-built two-card voyage: seat 0 wins a clean trick, seat 1 wins one with 3 serpents.
-  const g = position({ players: 2, hands: [['spice-5', 'pearls-1'], ['spice-3', 'pearls-10']], ships: [0, 0], leader: 0 });
+  const g = position({ players: 2, hands: [['spice-5', 'pearls-1'], ['spice-3', 'pearls-10']], leader: 0 });
   const ev = play(g, 'spice-5', 'pearls-1');
   check('R5.1 the voyage ends when the hands are empty', g.handLog.length === 1 && g.handLog[0].endReason === 'hands-empty' && g.handLog[0].tricksPlayed === 2);
   check('R5.2 +1 a trick, -1 a serpent, whoever played them: 1 - 0 = 1 and 1 - 3 = -2', same(g.handLog[0].scores, [1, -2]) && same(g.handLog[0].serpentsTaken, [0, 3]));
@@ -321,12 +291,12 @@ for (const n of [2, 3, 4, 5]) {
   const i = types(ev).indexOf('voyage-ended');
   check('R8.2 order at the end: the last trick, then voyage-ended, then the next voyage-started and ring-laid', types(ev).slice(i, i + 3).join() === 'voyage-ended,voyage-started,ring-laid' && types(ev).lastIndexOf('trick-won') < i);
   const r = g.handLog[0];
-  check('R5.6 the voyage record carries every field', ['tricksWon', 'serpentsTaken', 'scores', 'trades', 'tradesWon', 'forcedTens', 'sails', 'startIsland', 'endIsland', 'dealer', 'firstLeader', 'mooringOrder', 'setAside', 'ties', 'endReason'].every((k) => k in r));
-  check('R8.4 a returned state is never in voyageEnd: the next voyage is mooring', g.phase === 'moor' && g.handNo === 1);
+  check('R5.6 the voyage record carries every field', ['tricksWon', 'serpentsTaken', 'scores', 'trumpsPlayed', 'trumpWins', 'discards', 'sails', 'islandsSailed', 'trumpChanges', 'startIsland', 'endIsland', 'dealer', 'firstLeader', 'setAside', 'endReason'].every((k) => k in r));
+  check('R8.4 a returned state is never in voyageEnd: the next voyage is ready to play', g.phase === 'play' && g.handNo === 1);
 }
 {
   // R5.4 a trick holding only serpent cards still counts as a trick; R10.4 tricksWon x n = cards won.
-  const g = position({ players: 2, hands: [['spice-10', 'pearls-2', 'pearls-4'], ['spice-1', 'pearls-3', 'pearls-5']], ships: [0, 0], leader: 0 });
+  const g = position({ players: 2, hands: [['spice-10', 'pearls-2', 'pearls-4'], ['spice-1', 'pearls-3', 'pearls-5']], leader: 0 });
   play(g, 'spice-10');
   check('R5.4 a trick of serpent cards only counts (2 cards face up, 0 face down, 1 trick)', g.tricksWon[0] === 1 && g.serpentRows[0].length === 2 && g.wonPiles[0].length === 0 && g.serpentsTaken[0] === 3);
 }
@@ -357,7 +327,7 @@ for (const n of [2, 3, 4, 5]) {
   const r5 = gameResult(mk([4, 4, 4, 1], [2, 2, 0, 7]));
   check('R6.3 three tie on the top total; two score 2 in the final voyage and share the win', same(r5.winners, [0, 1]) && r5.shared && r5.tiebreakUsed && same(r5.tiedOnTotal, [0, 1, 2]));
   const r6 = gameResult(mk([-3, 2, 2, -9], [1, 0, 2, -4]));
-  check('R6.5 the rule book example: Ben and Cleo tie on 2, Cleo scored 2 in the final voyage to Ben\'s 0: Cleo wins', same(r6.winners, [2]) && r6.tiebreakUsed);
+  check('R6.5 the rule book example: Charles and Jean tie on 2, Jean scored 2 in the final voyage to Charles\'s 0: Jean wins', same(r6.winners, [2]) && r6.tiebreakUsed);
   check('R6.4 ranking by total then final voyage; equal on both = equal rank', same(r5.ranking.map((r) => r.seat), [0, 1, 2, 3]) && same(r5.ranking.map((r) => r.rank), [1, 1, 3, 4]));
   const r7 = gameResult(mk([-5, -2, -2], [-1, -3, -1]));
   check('R5.3 / R6.2 negative totals: highest (closest to zero) wins, tiebreak on the final voyage', same(r7.winners, [2]) && r7.tiebreakUsed);
@@ -389,19 +359,18 @@ for (const n of [2, 3, 4, 5]) {
     && g.setAside.every((c) => !JSON.stringify(vEnd.handLog[vEnd.handLog.length - 1].tricks).includes(`"${c}"`)));
 }
 {
-  const g = position({ hands: [['spice-4', 'pearls-2', 'pearls-3'], ['spice-7', 'silk-3', 'silk-4'], ['amber-10', 'silk-2', 'amber-4'], ['silk-5', 'silk-8', 'amber-5']], ships: [0, 1, 2, 6], leader: 0 });
+  const g = position({ hands: [['spice-4', 'pearls-2', 'pearls-3'], ['spice-7', 'silk-3', 'silk-4'], ['amber-10', 'silk-2', 'amber-4'], ['silk-5', 'silk-8', 'amber-5']], leader: 0 });
   play(g, 'spice-4', 'amber-10');
   const v = viewFor(g, 3);
-  check('R9.4 the current trick: plays in order, the led cargo', v.trick.ledSuit === 'spice' && same(v.trick.plays.map((p) => p.card), ['spice-4', 'spice-7', 'amber-10']));
+  check('R9.4 the current trick: plays in order, the led cargo, the trumps', v.trick.ledSuit === 'spice' && v.trick.trumps === 'silk' && same(v.trick.plays.map((p) => p.card), ['spice-4', 'spice-7', 'amber-10']));
   check('legal actions from the view equal getValidActions for the actor, empty for others', same(legalActionsFromView(v), getValidActions(g)) && legalActionsFromView(viewFor(g, 0)).length === 0);
   play(g, 'silk-5');
   const v2 = viewFor(g, 0);
-  check('R9.4 a trade is flagged sideways with the cargo it counts as', v2.tricks[0].plays[3].sideways && v2.tricks[0].plays[3].countsAs === 'spice');
-  check('R9.5 face-up serpent rows are public with counts', same(v2.serpentRows[1], ['amber-10']) && v2.serpentsTaken[1] === 2);
-  check('R9.6 trick counts public; face-down piles as counts only', same(v2.tricksWon, [0, 1, 0, 0]) && same(v2.wonPileCounts, [0, 3, 0, 0]) && !('wonPiles' in v2));
-  check('R9.8 the trick log is public (completed tricks this voyage)', v2.tricks.length === 1 && v2.tricks[0].winner === 1);
+  check('R9.5 face-up serpent rows are public with counts', same(v2.serpentRows[3], ['amber-10']) && v2.serpentsTaken[3] === 2);
+  check('R9.6 trick counts public; face-down piles as counts only', same(v2.tricksWon, [0, 0, 0, 1]) && same(v2.wonPileCounts, [0, 0, 0, 3]) && !('wonPiles' in v2));
+  check('R9.8 the trick log is public (completed tricks this voyage), with the sail', v2.tricks.length === 1 && v2.tricks[0].winner === 3 && same(v2.tricks[0].sail, { from: 0, to: 2, islands: 2 }) && v2.ship === 2 && v2.trumps === 'amber');
   const voids = shownVoids(v2);
-  check('R9.9 a trade shows a void in the led cargo; a discard also shows no card of the island cargo', same(voids[3], ['spice']) && same(voids[2], ['pearls', 'spice']) && voids[0].length === 0 && voids[1].length === 0);
+  check('R9.9 a trump or a discard on another cargo\'s lead shows a void in the led cargo, and nothing more', same(voids[3], ['spice']) && same(voids[2], ['spice']) && voids[0].length === 0 && voids[1].length === 0);
   check('unknown: the viewer cannot place other hands or the set-aside', unknownCards(v2).length === 40 - (2 + 4) && !unknownCards(v2).includes('amber-10'));
 }
 
@@ -419,7 +388,7 @@ for (const n of [2, 3, 4, 5]) {
       const c = conservation(w);
       if (!c.ok) { ok = false; why = why || c.problem; }
       if (!same(w.hands[seat], g.hands[seat]) || !w.hands.every((h, s) => h.length === g.hands[s].length) || w.setAside.length !== g.setAside.length) { ok = false; why = why || 'sizes'; }
-      if (!same(w.serpentRows, g.serpentRows) || !same(w.ships, g.ships) || !same(w.ring, g.ring) || !same(getValidActions(w), getValidActions(g))) { ok = false; why = why || 'public state'; }
+      if (!same(w.serpentRows, g.serpentRows) || w.ship !== g.ship || !same(w.ring, g.ring) || !same(getValidActions(w), getValidActions(g))) { ok = false; why = why || 'public state'; }
       const sv = shownVoids(v);
       for (let s = 0; s < n; s++) if (s !== seat && w.hands[s].some((card) => sv[s].includes(card.slice(0, card.indexOf('-'))))) voidOk = false;
       if (!same(roundTrip(w), w)) ok = false;
@@ -431,171 +400,54 @@ for (const n of [2, 3, 4, 5]) {
       steps++;
     }
     check(`determinise ${n}p: every world holds all 40 cards once, keeps the viewer's hand, the public state and the counts, and plays out`, ok, `${steps} worlds ${why}`);
-    check(`determinise ${n}p: no hand holds a cargo its owner has shown it lacks (led or island)`, voidOk);
+    check(`determinise ${n}p: no hand holds a cargo its owner has shown it lacks`, voidOk);
   }
   const pool = ['spice-1', 'spice-2', 'amber-1', 'amber-2', 'pearls-1', 'pearls-2'];
   const dealt = dealRespectingVoids(pool, [0, 2, 2], [new Set(), new Set(['spice']), new Set(['amber'])], makeRng(1), [1, 2]);
   check('dealRespectingVoids: honours voids and returns the rest as leftover', dealt.hands[1].every((c) => !c.startsWith('spice')) && dealt.hands[2].every((c) => !c.startsWith('amber')) && dealt.leftover.length === 2);
 }
 
-// ---------- R13.1 MOOR=score ----------
+// ---------- R13.1 TWINS=apart ----------
 {
-  const g = createGame({ seed: 'ms', players: 4, firstDealer: 0, rules: { MOOR: 'score' } });
-  check('R13.1 voyage 1 (all on 0): the order equals clockwise from the dealer\'s left', same(g.mooringOrder, [1, 2, 3, 0]));
-  g.totals = [5, -2, 5, 1];
-  g.dealer = 0;
-  check('R13.1 highest total first, last place last; equal totals clockwise from the dealer\'s left', same(mooringOrderFor(g), [2, 0, 3, 1]));
-  const h = createGame({ seed: 'ms2', players: 3, firstDealer: 2, rules: { MOOR: 'score' } });
-  const rng = makeRng(2);
-  while (h.handNo === 0) applyAction(h, rngPick(rng, getValidActions(h)));
-  const want = [1, 2, 0].map((s, k) => ({ s, k })).sort((a, b) => h.totals[b.s] - h.totals[a.s] || a.k - b.k).map((x) => x.s);
-  check('R13.1 in a played game voyage 2 moors in score order', h.dealer === 0 && same(h.mooringOrder, want) && h.toAct === want[0]);
-  for (const s of want) applyAction(h, { type: 'moor', island: s });
-  check('R13.1 / R3.7 the dealer\'s left still leads', h.phase === 'play' && h.toAct === 1);
-  check('R13.1 standard order ignores the totals', (() => { const s = createGame({ seed: 'ms3', players: 4, firstDealer: 0 }); s.totals = [9, -9, 0, 3]; return same(mooringOrderFor(s), [1, 2, 3, 0]); })());
-}
-
-// ---------- R13.2 TIE=real ----------
-{
-  const g = position({ players: 3, hands: [['spice-4', 'amber-1'], ['pearls-7', 'amber-2'], ['spice-7', 'amber-3']], ships: [0, 2, 0], leader: 0, rules: { TIE: 'real' } });
-  const ev = play(g, 'spice-4', 'pearls-7', 'spice-7');
-  const won = ev.find((e) => e.type === 'trick-won');
-  check('R13.2 a real card beats an earlier trade of the same number', won.winner === 2 && won.tie && won.tieBrokenBy === 'real' && won.mode === 'follow');
-  const t = position({ players: 4, hands: [['amber-3', 'spice-1'], ['pearls-8', 'spice-2'], ['silk-8', 'spice-3'], ['amber-2', 'spice-4']], ships: [0, 2, 1, 3], leader: 0, rules: { TIE: 'real' } });
-  const ev2 = play(t, 'amber-3', 'pearls-8', 'silk-8', 'amber-2');
-  check('R13.2 two tied trades: still the first played', ev2.find((e) => e.type === 'trick-won').winner === 1);
-  check('R13.2 trickWinner: a real card after a trade wins the tie; a trade after a real card does not', trickWinner([P(0, 'spice-4', 'lead'), P(1, 'pearls-7', 'trade'), P(2, 'spice-7', 'follow')], 'real').seat === 2
-    && trickWinner([P(0, 'spice-7', 'lead'), P(1, 'pearls-7', 'trade')], 'real').seat === 0 && trickWinner([P(0, 'spice-4', 'lead'), P(1, 'pearls-7', 'trade'), P(2, 'spice-7', 'follow')], 'first').seat === 1);
-}
-
-// ---------- R4.10 v2: serpents sail you ----------
-{
-  // (a) a serpent lead sails the leader (R4.2, R7.5). 2p, Spice led, seat 1 follows with a clean card and wins.
-  const a = position({ players: 2, hands: [['spice-1', 'amber-3', 'amber-6'], ['spice-6', 'amber-4', 'amber-8']], ships: [0, 1], leader: 0 });
-  const ea = play(a, 'spice-1');
-  const sa = ea.filter((e) => e.type === 'sailed');
-  check('R4.10 v2 (a) a serpent lead sails the leader one island (0 -> 1), cause serpent, whoever wins', same(sa.map((e) => [e.seat, e.from, e.to, e.cause, e.serpent]), [[0, 0, 1, 'serpent', true]]) && same(a.ships, [1, 1]) && tricksOf(a)[0].winner === 1);
-  check('R4.10 v2 (a) the lead is still a lead; the trick record carries the sail', ea.find((e) => e.type === 'card-played' && e.seat === 0).mode === 'lead' && same(tricksOf(a)[0].sails, [{ seat: 0, from: 0, to: 1, cause: 'serpent', serpent: true }]));
-  const a10 = position({ players: 2, hands: [['spice-10', 'amber-3', 'amber-6'], ['spice-6', 'amber-4', 'amber-8']], ships: [0, 1], leader: 0 });
-  play(a10, 'spice-10');
-  check('R4.10 v2 (a) a 10 lead sails the leader too (one island) and wins the trick', same(a10.ships, [1, 1]) && a10.voyageStats.sails[0] === 1 && tricksOf(a10)[0].winner === 0);
-  // (b) clean leads and clean follows (rank 2 to 9) sail nobody.
-  const b = position({ players: 2, hands: [['spice-5', 'amber-3', 'amber-6'], ['spice-6', 'amber-4', 'amber-8']], ships: [0, 1], leader: 0 });
-  const eb = play(b, 'spice-5');
-  check('R4.10 v2 (b) a clean lead and a clean follow sail nobody', !eb.some((e) => e.type === 'sailed') && same(b.ships, [0, 1]) && tricksOf(b)[0].sails.length === 0 && b.measures.sails === 0);
-  // (c) a serpent follow sails the follower, who followed.
-  const c = position({ players: 2, hands: [['spice-4', 'amber-3', 'amber-6'], ['spice-1', 'amber-4', 'amber-8']], ships: [0, 1], leader: 0 });
-  const ec = play(c, 'spice-4');
-  check('R4.10 v2 (c) a serpent follow sails the follower (1 -> 2) although it followed; the clean leader stays', ec.find((e) => e.type === 'card-played' && e.seat === 1).mode === 'follow' && same(ec.filter((e) => e.type === 'sailed').map((e) => [e.seat, e.from, e.to, e.cause, e.serpent]), [[1, 1, 2, 'serpent', true]]) && same(c.ships, [0, 2]) && tricksOf(c)[0].winner === 0);
-  const c10 = position({ players: 2, hands: [['spice-4', 'amber-3', 'amber-6'], ['spice-10', 'amber-4', 'amber-8']], ships: [0, 1], leader: 0 });
-  play(c10, 'spice-4');
-  check('R4.10 v2 (c) a 10 follow sails too, and the winner who sailed leads the next trick from the new island', same(c10.ships, [0, 2]) && c10.toAct === 1 && c10.leader === 1);
-  // (d) a discarded 10 fires both triggers and sails exactly one island (seat 1 is on a Silk island holding neither Spice nor Silk).
-  const d = position({ players: 2, hands: [['spice-4', 'amber-3', 'amber-6'], ['amber-10', 'pearls-3', 'amber-8']], ships: [0, 1], leader: 0 });
-  const ed = play(d, 'spice-4', 'amber-10');
-  check('R4.10 v2 (d) a discarded 10 sails exactly one island (1 -> 2): one sailed event, cause discard, serpent flag set', ed.find((e) => e.type === 'card-played' && e.seat === 1).mode === 'discard' && same(ed.filter((e) => e.type === 'sailed').map((e) => [e.seat, e.from, e.to, e.cause, e.serpent]), [[1, 1, 2, 'discard', true]]) && same(d.ships, [0, 2]));
-  check('R4.10 v2 (d) the counters see one sail, not two', d.voyageStats.sails[1] === 1 && d.measures.sails === 1 && d.measures.sailsBySeat[1] === 1 && tricksOf(d)[0].sails.length === 1);
-  const d1 = position({ players: 2, hands: [['spice-4', 'amber-3', 'amber-6'], ['amber-1', 'pearls-3', 'amber-8']], ships: [0, 1], leader: 0 });
-  play(d1, 'spice-4', 'amber-1');
-  check('R4.10 v2 (d) a discarded 1 sails exactly one island too', same(d1.ships, [0, 2]) && d1.voyageStats.sails[1] === 1);
-  // (e) a trade with a serpent card sails exactly one island (seat 1 on the Silk island 1, Silk the only legal cargo).
-  const e1 = position({ players: 2, hands: [['spice-4', 'amber-3', 'amber-6'], ['silk-1', 'pearls-3', 'amber-8']], ships: [0, 1], leader: 0 });
-  const ee1 = play(e1, 'spice-4');
-  check('R4.10 v2 (e) a trade of a Silk 1 sails exactly one island (1 -> 2): cause trade, serpent flag set', ee1.find((e) => e.type === 'card-played' && e.seat === 1).mode === 'trade' && same(ee1.filter((e) => e.type === 'sailed').map((e) => [e.seat, e.from, e.to, e.cause, e.serpent]), [[1, 1, 2, 'trade', true]]) && same(e1.ships, [0, 2]) && e1.voyageStats.sails[1] === 1);
-  const e10 = position({ players: 2, hands: [['spice-4', 'amber-3', 'amber-6'], ['silk-10', 'pearls-3', 'amber-8']], ships: [0, 1], leader: 0 });
-  play(e10, 'spice-4');
-  check('R4.10 v2 (e) the forced Silk 10 trade wins, takes the serpents and sails one island only', tricksOf(e10)[0].winner === 1 && tricksOf(e10)[0].serpents === 2 && same(e10.ships, [0, 2]) && e10.measures.sails === 1 && e10.toAct === 1);
-  const et = position({ players: 2, hands: [['spice-4', 'amber-3', 'amber-6'], ['silk-5', 'pearls-3', 'amber-8']], ships: [0, 1], leader: 0 });
-  play(et, 'spice-4');
-  check('R4.10 v2 (e) a clean trade still sails exactly one island: cause trade, serpent flag clear', same(et.ships, [0, 2]) && tricksOf(et)[0].sails[0].cause === 'trade' && tricksOf(et)[0].sails[0].serpent === false);
-  // (f) one trick with every trigger around the table: 4p, Spice led.
-  const f = position({ players: 4, hands: [['spice-1', 'pearls-2', 'amber-6'], ['spice-6', 'pearls-3', 'amber-7'], ['amber-10', 'pearls-4', 'amber-8'], ['silk-1', 'pearls-5', 'amber-9']], ships: [0, 1, 0, 6], leader: 0 });
-  const ef = play(f, 'spice-1', 'amber-10');
-  const sf = ef.filter((e) => e.type === 'sailed');
-  check('R4.10 v2 (f) serpent lead, clean follow, discarded 10, traded 1: three ships sail once each, the clean follower stays', same(sf.map((e) => [e.seat, e.cause, e.serpent]), [[0, 'serpent', true], [2, 'discard', true], [3, 'trade', true]]) && same(f.ships, [1, 1, 1, 7]) && f.measures.sails === 3);
-  check('R4.10 v2 (f) the sails come in trick order and no seat sails twice', new Set(sf.map((e) => e.seat)).size === sf.length && same(tricksOf(f)[0].sails.map((x) => x.seat), [0, 2, 3]));
-  // The rule is standard: it holds under every Playtest switch.
-  for (const rules of [{ TRADE: 'optional' }, { TIE: 'real' }, { SCORING: 'serpents' }, { VOYAGES: 'four' }, { MOOR: 'score' }]) {
-    const lead = position({ players: 2, hands: [['spice-1', 'amber-3', 'amber-6'], ['spice-6', 'amber-4', 'amber-8']], ships: [0, 1], leader: 0, rules });
-    play(lead, 'spice-1');
-    const disc = position({ players: 2, hands: [['spice-4', 'amber-3', 'amber-6'], ['amber-10', 'pearls-3', 'amber-8']], ships: [0, 1], leader: 0, rules });
-    play(disc, 'spice-4', 'amber-10');
-    const clean = position({ players: 2, hands: [['spice-5', 'amber-3', 'amber-6'], ['spice-6', 'amber-4', 'amber-8']], ships: [0, 1], leader: 0, rules });
-    play(clean, 'spice-5');
-    check(`R4.10 v2 is standard under ${JSON.stringify(rules)}: a serpent lead sails, a discarded 10 sails once, a clean follow stays`, same(lead.ships, [1, 1]) && same(disc.ships, [0, 2]) && same(clean.ships, [0, 1]));
+  let twins = 0; let short = 0; const seen = new Set();
+  for (let i = 0; i < 300; i++) {
+    const g = createGame({ seed: `apart${i}`, players: 3, rules: { TWINS: 'apart' } });
+    if (hasTwins(g.ring)) twins++;
+    if (!SUITS.every((s) => g.ring.filter((x) => x === s).length === 2)) short++;
+    seen.add(g.ring.join());
   }
-}
-// R4.10 v2 over whole random games: each trick's sails are exactly the non-follows and the serpent cards, one per seat.
-for (const n of [2, 3, 4, 5]) {
-  let ok = true; let why = ''; let tricks = 0; let serpentOnly = 0;
-  for (let k = 0; k < 6 && ok; k++) {
-    const { state: g, events, consOk } = fullGame({ seed: `serp-sail-${n}-${k}`, players: n, firstDealer: k % n });
-    if (!consOk) { ok = false; why = 'conservation'; break; }
-    for (const h of g.handLog) for (const t of h.tricks) {
-      tricks++;
-      const want = t.plays.filter((p) => p.mode === 'trade' || p.mode === 'discard' || cardSerpents(p.card) > 0).map((p) => p.seat);
-      const got = t.sails.map((x) => x.seat);
-      if (!same(got, want) || new Set(got).size !== got.length) { ok = false; why = `trick ${t.n}: sails ${got} v ${want}`; }
-      serpentOnly += t.sails.filter((x) => x.cause === 'serpent').length;
-    }
-    const seen = Array.from({ length: n }, () => 0);
-    for (const e of events) if (e.type === 'sailed') seen[e.seat]++;
-    const rec = g.handLog.map((h) => h.sails).reduce((a, s) => a.map((x, i) => x + s[i]), Array.from({ length: n }, () => 0));
-    if (!same(rec, seen)) { ok = false; why = `voyage records ${rec} v events ${seen}`; }
-  }
-  check(`R4.10 v2 ${n}p: over 6 random games (${tricks} tricks) sails are the non-follows and serpent cards, one per seat, records match the events (${serpentOnly} serpent-only)`, ok && serpentOnly > 0, why);
+  check('R13.1 no matching islands are ever neighbours (island 8 and island 1 included), and rings still vary', twins === 0 && short === 0 && seen.size > 100, `${twins} twins, ${seen.size} rings`);
+  check('hasTwins looks round the corner', hasTwins(['silk', 'spice', 'amber', 'pearls', 'spice', 'amber', 'pearls', 'silk']) && !hasTwins(['silk', 'spice', 'amber', 'pearls', 'silk', 'spice', 'amber', 'pearls']));
+  const { state } = fullGame({ seed: 'apart', players: 4, rules: { TWINS: 'apart' } });
+  check('R13.1 every voyage of the game has such a ring; a one-island sail always changes trumps', state.handLog.every((h) => !hasTwins(h.ring) && h.tricks.every((t) => !t.sail || t.sail.islands !== 1 || h.ring[t.sail.from] !== h.ring[t.sail.to])));
 }
 
-// ---------- R13.3 TRADE=optional ----------
-{
-  const mk = () => position({ players: 3, hands: [['spice-4', 'pearls-1'], ['silk-10', 'amber-3'], ['spice-2', 'pearls-2']], ships: [0, 1, 0], leader: 0, rules: { TRADE: 'optional' } });
-  const g = mk();
-  applyAction(g, { type: 'play', card: 'spice-4' });
-  check('R13.3 void in the led cargo holding the island cargo: the whole hand is legal (no forced 10)', g.toAct === 1 && same(getValidActions(g).map((a) => a.card), ['silk-10', 'amber-3']));
-  const ev = play(g, 'amber-3');
-  check('R13.3 another card is a discard (cannot win) and sails', ev.find((e) => e.type === 'card-played' && e.seat === 1).mode === 'discard' && ev.some((e) => e.type === 'sailed' && e.seat === 1 && e.trickNo === 1) && tricksOf(g)[0].winner === 0);
-  const h = mk();
-  play(h, 'spice-4', 'silk-10');
-  check('R13.3 a card of the island cargo is still a trade: sideways, counts as led, can win', tricksOf(h)[0].plays[1].mode === 'trade' && tricksOf(h)[0].plays[1].sideways && tricksOf(h)[0].winner === 1);
-  // R9.9 + R13.3: with the trade optional, a discard does NOT show that the player held no island cargo (it chose to discard).
-  const go = position({ players: 3, hands: [['spice-4', 'pearls-1', 'pearls-3'], ['silk-10', 'amber-3', 'amber-4'], ['spice-2', 'pearls-2', 'pearls-4']], ships: [0, 1, 0], leader: 0, rules: { TRADE: 'optional' } });
-  play(go, 'spice-4', 'amber-3');
-  check('R9.9 / R13.3 trade=optional: a discard shows only the led-cargo void (seat 1 still holds silk 10, its island cargo)', go.hands[1].includes('silk-10') && same(shownVoids(viewFor(go, 0))[1], ['spice']));
-  const gm = position({ players: 3, hands: [['spice-4', 'pearls-1', 'pearls-3'], ['amber-3', 'amber-4', 'amber-7'], ['spice-2', 'pearls-2', 'pearls-4']], ships: [0, 1, 0], leader: 0 });
-  play(gm, 'spice-4', 'amber-3');
-  check('R9.9 trade=mandatory: the same discard (no silk in hand) shows the island-cargo void too', same(shownVoids(viewFor(gm, 0))[1], ['silk', 'spice']));
-  check('R13.3 following is still compulsory', same(playableCards(['spice-2', 'pearls-2'], 'pearls', 'spice', { TRADE: 'optional' }), ['pearls-2']) && same(playableCards(['spice-2', 'silk-4'], 'pearls', 'spice', { TRADE: 'mandatory' }), ['spice-2']));
-  check('playMode: an island-cargo card while void is a trade; another card a discard; the led cargo a follow',
-    playMode(['silk-10', 'amber-3'], 'silk-10', 'spice', 'silk') === 'trade' && playMode(['silk-10', 'amber-3'], 'amber-3', 'spice', 'silk') === 'discard'
-    && playMode(['spice-2', 'silk-3'], 'spice-2', 'spice', 'silk') === 'follow' && playMode(['spice-2'], 'spice-2', null, 'silk') === 'lead');
-}
-
-// ---------- R13.4 VOYAGES=four ----------
+// ---------- R13.2 VOYAGES=four ----------
 {
   const g3 = fullGame({ seed: 'v4-3', players: 3, firstDealer: 1, rules: { VOYAGES: 'four' } }).state;
-  check('R13.4 3 players play 4 voyages; the first dealer deals twice', g3.handLog.length === 4 && same(g3.handLog.map((h) => h.dealer), [1, 2, 0, 1]));
+  check('R13.2 3 players play 4 voyages; the first dealer deals twice', g3.handLog.length === 4 && same(g3.handLog.map((h) => h.dealer), [1, 2, 0, 1]));
   const g5 = fullGame({ seed: 'v4-5', players: 5, firstDealer: 2, rules: { VOYAGES: 'four' } }).state;
-  check('R13.4 5 players play 4 voyages; the player on the first dealer\'s right never deals', g5.handLog.length === 4 && same(g5.handLog.map((h) => h.dealer), [2, 3, 4, 0]) && !g5.handLog.some((h) => h.dealer === 1));
-  check('R13.4 the tiebreak is still the final voyage', same(g5.result.lastHand, g5.handLog[3].scores));
+  check('R13.2 5 players play 4 voyages; the player on the first dealer\'s right never deals', g5.handLog.length === 4 && same(g5.handLog.map((h) => h.dealer), [2, 3, 4, 0]) && !g5.handLog.some((h) => h.dealer === 1));
+  check('R13.2 the tiebreak is still the final voyage', same(g5.result.lastHand, g5.handLog[3].scores));
 }
 
-// ---------- R13.5 SCORING=serpents ----------
+// ---------- R13.3 SCORING=serpents ----------
 {
-  const g = position({ players: 2, hands: [['spice-5', 'pearls-1'], ['spice-3', 'pearls-10']], ships: [0, 0], leader: 0, rules: { SCORING: 'serpents' } });
+  const g = position({ players: 2, hands: [['spice-5', 'pearls-1'], ['spice-3', 'pearls-10']], leader: 0, rules: { SCORING: 'serpents' } });
   const ev = play(g, 'spice-5', 'pearls-1');
-  check('R13.5 a voyage scores -1 per serpent and nothing for tricks', same(g.handLog[0].scores, [0, -3]) && g.handLog[0].trickPoints === 0 && same(g.handLog[0].tricksWon, [1, 1]));
-  check('R13.5 the reckoning still shows the tricks, scored 0', same(ev.find((e) => e.type === 'voyage-ended').lines[0], { tricks: 1, serpents: 0, trickScore: 0, serpentScore: 0, score: 0, total: 0 }));
+  check('R13.3 a voyage scores -1 per serpent and nothing for tricks', same(g.handLog[0].scores, [0, -3]) && g.handLog[0].trickPoints === 0 && same(g.handLog[0].tricksWon, [1, 1]));
+  check('R13.3 the reckoning still shows the tricks, scored 0', same(ev.find((e) => e.type === 'voyage-ended').lines[0], { tricks: 1, serpents: 0, trickScore: 0, serpentScore: 0, score: 0, total: 0 }));
   const { state } = fullGame({ seed: 'ss', players: 4, rules: { SCORING: 'serpents' } });
-  check('R13.5 totals are never positive; every voyage sums to -12 at 4 players', state.totals.every((t) => t <= 0) && state.handLog.every((h) => h.scores.reduce((a, b) => a + b, 0) === -12));
+  check('R13.3 totals are never positive; every voyage sums to -12 at 4 players', state.totals.every((t) => t <= 0) && state.handLog.every((h) => h.scores.reduce((a, b) => a + b, 0) === -12));
 }
 
-// ---------- R13.6 constants for the simulator ----------
+// ---------- constants for the simulator ----------
 {
   const saved = { ...CONSTANTS.SERPENTS_BY_NUMBER };
   CONSTANTS.SERPENTS_BY_NUMBER = { 5: 3 };
   const g = createGame({ seed: 1, players: 4 });
   CONSTANTS.SERPENTS_BY_NUMBER = saved;
-  check('R13.6 serpent values come from CONSTANTS at createGame (simulator --const); a running game keeps its own', g.params.serpentsInDeck === 12 && same(g.params.serpentsByNumber, { 5: 3 }) && cardSerpents('spice-5', g.params) === 3 && cardSerpents('spice-10', g.params) === 0
+  check('serpent values come from CONSTANTS at createGame (simulator --const); a running game keeps its own', g.params.serpentsInDeck === 12 && same(g.params.serpentsByNumber, { 5: 3 }) && cardSerpents('spice-5', g.params) === 3 && cardSerpents('spice-10', g.params) === 0
     && same(createGame({ seed: 1, players: 4 }).params.serpentsByNumber, { 1: 1, 10: 2 }));
 }
 
@@ -607,11 +459,12 @@ for (const n of [2, 3, 4, 5]) {
   const all = [...events];
   while (g.phase !== 'over') all.push(...applyAction(g, rngPick(rng, getValidActions(g))));
   const lines = all.map((e) => describeEvent(e, names)).filter(Boolean);
-  check('describe: every event type has a line (ships-moored excepted)', new Set(all.filter((e) => describeEvent(e, names)).map((e) => e.type)).size >= 10);
-  check('describe: lines read as English, second person for You', lines.some((l) => /^You (lead|follow|trade|discard|win|moor|sail)/.test(l)) && lines.some((l) => /^Sam (leads|follows|trades|discards|wins|moors|sails)/.test(l)));
+  check('describe: every event type has a line ', new Set(all.filter((e) => describeEvent(e, names)).map((e) => e.type)).size === 9);
+  check('describe: lines read as English, second person for You', lines.some((l) => /^You (lead|follow|discard|win)/.test(l)) && lines.some((l) => /^Sam (leads|follows|discards|wins)/.test(l)));
   check('describe: no line has undefined, NaN or [object]', lines.every((l) => !/undefined|NaN|\[object/.test(l)));
-  check('R4.17 every play event carries its mode; trades carry countsAs and sideways', all.filter((e) => e.type === 'card-played').every((e) => ['lead', 'follow', 'trade', 'discard'].includes(e.mode) && (e.mode !== 'trade' || (e.sideways && e.countsAs === e.ledSuit))));
-  check('R4.17 every sail carries seat, from, to, cause trade | discard | serpent and the serpent flag', all.filter((e) => e.type === 'sailed').every((e) => e.to === (e.from + 1) % 8 && ['trade', 'discard', 'serpent'].includes(e.cause) && typeof e.serpent === 'boolean' && (e.cause !== 'serpent' || e.serpent)));
+  check('R4.17 every play event carries its mode and the trumps', all.filter((e) => e.type === 'card-played').every((e) => ['lead', 'follow', 'trump', 'discard'].includes(e.mode) && SUITS.includes(e.trumps)));
+  check('R4.17 every sail carries from, to and the islands sailed', all.filter((e) => e.type === 'sailed').every((e) => e.islands > 0 && e.to === (e.from + e.islands) % 8 && SUITS.includes(e.toCargo)));
+  check('describe: a trump is named as one, and so is the new trump cargo', lines.some((l) => /trumps? with /.test(l)) && lines.some((l) => /^Sinbad sails \d islands?, from island \d \(\w+\) to island \d \(\w+\): \w+ is (trumps now|still trumps)\.$/.test(l)));
   const go = all[all.length - 1];
   check('game-over carries the ranking, the tiebreak flag and the shared flag', go.type === 'game-over' && Array.isArray(go.ranking) && typeof go.tiebreakUsed === 'boolean' && typeof go.shared === 'boolean');
 }

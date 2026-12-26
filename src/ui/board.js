@@ -1,9 +1,9 @@
 // board.js - the presentation model: what the table looks like, and how it changes event by event.
 //
-// One call of applyAction can play many forced moves, win the last trick, sail ships, end the voyage,
+// One call of applyAction can play many forced moves, win the last trick, sail the ship, end the voyage,
 // lay the next ring and deal, and even end the game. So the screen cannot simply draw `state` after
 // each action: it would jump over the last trick of every voyage. Instead the UI keeps a small "board"
-// (everything that is drawn: the ring and the ships, the trick on the table, hand counts, serpent rows,
+// (everything that is drawn: the ring and the ship, the trick on the table, hand counts, serpent rows,
 // the turn, the pad) and walks the returned events over it, one frame per beat, so every trick, every
 // sail and every reckoning is seen.
 //
@@ -11,7 +11,7 @@
 //   reduceBoard(board, event, ctx)       the board after one engine event (a fresh copy)
 //   buildFrames(board, events, ctx)      the frames to show, in order, for one action's events
 //
-// No rules live here: every number comes from an event (who won, who sailed where, the scores).
+// No rules live here: every number comes from an event (who won, where the ship sailed, the scores).
 // tests/ui-node.mjs replays thousands of actions and requires that walking the events over the
 // board before the action gives exactly boardFromState(state after the action). Pure and
 // DOM-free: runs in Node.
@@ -21,7 +21,7 @@ const copy = (x) => JSON.parse(JSON.stringify(x));
 /** Fields that only exist while a frame is on screen (excluded from the live-board equality test). */
 export const TRANSIENT = ['fx', 'last', 'banner'];
 
-const playOf = (p) => ({ seat: p.seat, card: p.card, mode: p.mode, sideways: !!p.sideways, countsAs: p.countsAs || null });
+const playOf = (p) => ({ seat: p.seat, card: p.card, mode: p.mode });
 
 /**
  * @param {object} state        the live engine state
@@ -33,9 +33,9 @@ export function boardFromState(state, humanSeats = []) {
   if (state.trick) {
     const t = state.trick;
     trick = {
-      n: t.n, leader: t.leader, seats: [...t.seats], ledSuit: t.ledSuit,
+      n: t.n, leader: t.leader, seats: [...t.seats], trumps: t.trumps, ledSuit: t.ledSuit,
       plays: t.plays.map(playOf),
-      winner: null, winningCard: null, winningMode: null, tie: false, done: false,
+      winner: null, winningCard: null, winningMode: null, done: false,
     };
   }
   return {
@@ -49,10 +49,9 @@ export function boardFromState(state, humanSeats = []) {
     phase: state.phase,
     dealer: state.dealer,
     toAct: state.toAct,
-    mooringOrder: [...state.mooringOrder],
     ring: [...state.ring],
     islandFaces: [...state.islandFaces],
-    ships: [...state.ships],
+    ship: state.ship,
     setAsideCount: state.setAside.length,
     trickNo: state.trickNo, // completed tricks this voyage
     tricksWon: [...state.tricksWon],
@@ -84,11 +83,9 @@ export function reduceBoard(board, ev, ctx = {}) {
       b.handNo = ev.handNo;
       b.dealer = ev.dealer;
       b.handSize = ev.handSize;
-      b.phase = 'moor';
-      b.mooringOrder = [...ev.mooringOrder];
-      b.toAct = ev.mooringOrder[0];
+      b.phase = 'play';
+      b.toAct = ev.leader;
       b.setAsideCount = ev.setAsideCount;
-      b.ships = Array.from({ length: n }, () => null);
       b.trickNo = 0;
       b.tricksWon = Array.from({ length: n }, () => 0);
       b.serpentsTaken = Array.from({ length: n }, () => 0);
@@ -103,24 +100,14 @@ export function reduceBoard(board, ev, ctx = {}) {
     case 'ring-laid':
       b.ring = [...ev.ring];
       b.islandFaces = [...ev.islandFaces];
+      b.ship = ev.ship;
       b.fx = { ring: true };
-      return b;
-    case 'ship-moored': {
-      b.ships[ev.seat] = ev.island;
-      const i = b.mooringOrder.indexOf(ev.seat);
-      b.toAct = i < b.mooringOrder.length - 1 ? b.mooringOrder[i + 1] : null;
-      b.fx = { moored: ev.seat };
-      return b;
-    }
-    case 'ships-moored':
-      b.phase = 'play';
-      b.toAct = ev.leader;
       return b;
     case 'card-played': {
       if (ev.asLeader) {
         b.trick = {
-          n: ev.trickNo, leader: ev.seat, seats: Array.from({ length: n }, (_, k) => (ev.seat + k) % n), ledSuit: null, plays: [],
-          winner: null, winningCard: null, winningMode: null, tie: false, done: false,
+          n: ev.trickNo, leader: ev.seat, seats: Array.from({ length: n }, (_, k) => (ev.seat + k) % n), trumps: ev.trumps, ledSuit: null, plays: [],
+          winner: null, winningCard: null, winningMode: null, done: false,
         };
       }
       const t = b.trick;
@@ -141,7 +128,6 @@ export function reduceBoard(board, ev, ctx = {}) {
       decided.winner = ev.winner;
       decided.winningCard = ev.card;
       decided.winningMode = ev.mode;
-      decided.tie = !!ev.tie;
       decided.done = true;
       b.last = { trick: decided, event: copy(ev) };
       b.fx = { won: ev.winner };
@@ -155,8 +141,8 @@ export function reduceBoard(board, ev, ctx = {}) {
       b.fx = { serpents: ev.seat };
       return b;
     case 'sailed':
-      b.ships[ev.seat] = ev.to;
-      b.fx = { sailed: ev.seat };
+      b.ship = ev.to;
+      b.fx = { sailed: true };
       return b;
     case 'voyage-ended':
       b.totals = [...ev.totals];
@@ -182,7 +168,7 @@ export function sameBoard(a, b) {
 
 /**
  * Frames for the events of ONE action, starting from `board` (what is on screen now).
- * A frame: { board, hold, kind, log?, logKind?, modal?, sails? (kind 'sail': [{ seat, from, to, cause }]) }
+ * A frame: { board, hold, kind, log?, logKind?, modal?, sail? (kind 'sail': { from, to, islands }) }
  *   hold   ms to stay on the frame before the next one, BEFORE pacing scale (the UI multiplies);
  *          `Infinity` = wait for the player (a modal). 0 = go straight on.
  * ctx adds `names` (seat labels) and `trickText(trick, event, names)` for the log sentence,
@@ -200,9 +186,6 @@ export function buildFrames(board, events, ctx) {
       case 'ring-laid':
         push(reduceBoard(b, ev, ctx), { kind: 'ring', hold: 300, log: ctx.describe(ev, ctx.names), logKind: 'info' });
         break;
-      case 'ship-moored':
-        push(reduceBoard(b, ev, ctx), { kind: 'moor', hold: 0, log: ctx.describe(ev, ctx.names), logKind: 'info' });
-        break;
       case 'card-played':
         push(reduceBoard(b, ev, ctx), { kind: 'card', hold: ev.auto ? 450 : 0 });
         break;
@@ -212,9 +195,8 @@ export function buildFrames(board, events, ctx) {
         decided.trick.winner = ev.winner;
         decided.trick.winningCard = ev.card;
         decided.trick.winningMode = ev.mode;
-        decided.trick.tie = !!ev.tie;
         decided.trick.done = true;
-        decided.banner = { winner: ev.winner, card: ev.card, mode: ev.mode, tie: !!ev.tie, tieBrokenBy: ev.tieBrokenBy || null, serpents: ev.serpents };
+        decided.banner = { winner: ev.winner, card: ev.card, mode: ev.mode, serpents: ev.serpents };
         push(decided, { kind: 'decided', hold: 1250 });
         const nb = reduceBoard(b, ev, ctx);
         push(nb, { kind: 'resolve', hold: 500, log: ctx.trickText(nb.last.trick, ev, ctx.names), logKind: 'trick' });
@@ -223,23 +205,10 @@ export function buildFrames(board, events, ctx) {
       case 'serpent-taken':
         push(reduceBoard(b, ev, ctx), { kind: 'serpents', hold: 0 }); // the trick sentence already names the serpents
         break;
-      case 'sailed': {
-        // Every sail of one trick is one beat: the ships slide together.
-        const nb = reduceBoard(b, ev, ctx);
-        const prev = frames[frames.length - 1];
-        const line = ctx.describe(ev, ctx.names);
-        const move = { seat: ev.seat, from: ev.from, to: ev.to, cause: ev.cause };
-        if (prev && prev.kind === 'sail' && prev.trickNo === ev.trickNo && prev.handNo === ev.handNo) {
-          prev.board = nb;
-          prev.log = `${prev.log} ${line}`;
-          prev.sails.push(move);
-          b = nb;
-        } else {
-          // `sails` lets the screen slide each ship from its old island to its new one.
-          push(nb, { kind: 'sail', hold: 900, log: line, logKind: 'info', trickNo: ev.trickNo, handNo: ev.handNo, sails: [move] });
-        }
+      case 'sailed':
+        // `sail` lets the screen slide the ship round the ring; a longer sail gets a longer beat.
+        push(reduceBoard(b, ev, ctx), { kind: 'sail', hold: 800 + 250 * Math.min(ev.islands, 6), log: ctx.describe(ev, ctx.names), logKind: 'sail', sail: { from: ev.from, to: ev.to, islands: ev.islands } });
         break;
-      }
       case 'voyage-ended': {
         // Show the reckoning over the table as it stands, then move on.
         const modal = { kind: 'hand', handNo: ev.handNo, event: copy(ev) };
@@ -251,7 +220,7 @@ export function buildFrames(board, events, ctx) {
         push(reduceBoard(b, ev, ctx), { kind: 'over', hold: 0, log: ctx.describe(ev, ctx.names), logKind: 'hand' });
         break;
       default:
-        b = reduceBoard(b, ev, ctx); // events with no beat of their own (ships-moored) still change the board
+        b = reduceBoard(b, ev, ctx); // events with no beat of their own still change the board
         if (frames.length) frames[frames.length - 1].board = b;
         else push(b, { kind: 'plain', hold: 0 });
         break;

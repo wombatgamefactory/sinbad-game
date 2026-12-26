@@ -6,12 +6,12 @@ export {
   cardSuit, cardCargo, cardValue, makeCard, isCard, fullDeck, cardSerpents, isSerpentCard, compareCards, sortCards, cardName,
   listCardNames, cardFace, allIslandFaces, islandFaceCargo,
 } from './cards.js';
-export { startGame, createGame, dealHand, emptyMeasures, emptyVoyageStats, mooringOrderFor, cloneState } from './state.js';
+export { startGame, createGame, dealHand, emptyMeasures, emptyVoyageStats, hasTwins, cloneState } from './state.js';
 export {
-  playableCards, legalCards, playMode, countsAsLed, sails, sailsOnPlay, trickWinner, islandCargoOf, getValidActions, getPlayBlockReason,
+  playableCards, legalCards, playMode, trumpsOf, sailTarget, trickSerpents, trickWinner, getValidActions, getPlayBlockReason,
   getActionBlockReason,
 } from './legality.js';
 export { applyAction, handEndReason } from './actions.js';
 export { reckonHand, gameResult } from './scoring.js';
-export { viewFor, legalActionsFromView, shownVoids, unknownCards, dealRespectingVoids, determinise, nextIslands } from './view.js';
+export { viewFor, legalActionsFromView, shownVoids, unknownCards, dealRespectingVoids, determinise } from './view.js';
 export { seatName, islandName, describeAction, describeEvent } from './describe.js';

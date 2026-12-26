@@ -16,8 +16,6 @@ const BASE = 'assets/';
 // manifest, so the page works even if the manifest fetch fails (offline, file://, 404).
 const BUILT_IN = {
   'card-back': 'cards/card-back.webp',
-  'how-to-play-front': 'cards/how-to-play-front.webp',
-  'how-to-play-back': 'cards/how-to-play-back.webp',
   favicon: 'favicon.png',
   'hero-wide': 'hero/hero-wide.jpg',
   'serpent-black': 'icons/serpent-black.webp',
@@ -28,12 +26,9 @@ for (const s of SUITS) { BUILT_IN[`badge-${s}`] = `icons/badge-${s}.webp`; BUILT
 for (let s = 1; s <= 5; s++) BUILT_IN[`avatar-${s}`] = `avatars/avatar-${s}.webp`;
 for (const c of fullDeck()) BUILT_IN[cardFace(c)] = `cards/${cardFace(c)}.webp`;
 for (const f of allIslandFaces()) BUILT_IN[f] = `islands/${f}.webp`;
-/** Ship pawn per seat: the dhow silhouette in the seat colour, cream ring and dark edge (non-cargo colours). */
-export const SHIP_IDS = ['dhow-ivory', 'dhow-black', 'dhow-purple', 'dhow-magenta', 'dhow-brown'];
-for (const id of SHIP_IDS) BUILT_IN[id] = `ships/${id}.webp`;
-/** The colour of each seat's ship (art audit): ivory, black, purple, magenta, brown. Used for the small "sails here next" dots. */
-export const SEAT_COLOURS = ['#F4F0E2', '#1C1C24', '#7A3FB0', '#E0338F', '#8A5A34'];
-export const SEAT_COLOUR_NAMES = ['ivory', 'black', 'purple', 'magenta', 'brown'];
+/** Sinbad's ship: the dhow silhouette, cream with a dark edge. */
+export const SHIP_ID = 'dhow-ivory';
+BUILT_IN[SHIP_ID] = `ships/${SHIP_ID}.webp`;
 
 const table = new Map(Object.entries(BUILT_IN).map(([id, file]) => [id, { file, w: 0, h: 0 }]));
 
@@ -128,9 +123,9 @@ export function islandImg(face, cls = '') {
   return img(face, { cls: `islandimg ${cls}`.trim(), alt: `${SUIT_NAMES[cargo]} island`, label: SUIT_NAMES[cargo], w: 480, h: 335 });
 }
 
-/** A seat's ship pawn. */
-export function shipImg(seat, cls = '') {
-  return img(SHIP_IDS[seat % SHIP_IDS.length], { cls: `shipimg ${cls}`.trim(), alt: '', label: `Ship ${seat + 1}`, w: 256, h: 215, fallback: `<span class="shipchip shipchip--${(seat % 5) + 1} ${cls}" style="--seat:${SEAT_COLOURS[seat % 5]}" aria-hidden="true">${seat + 1}</span>` });
+/** Sinbad's ship. */
+export function shipImg(cls = '') {
+  return img(SHIP_ID, { cls: `shipimg ${cls}`.trim(), alt: '', label: "Sinbad's ship", w: 256, h: 215, fallback: `<span class="shipchip ${esc(cls)}" aria-hidden="true">&#9973;</span>` });
 }
 
 /** Seat avatar: seat k uses avatar-(k+1), wrapping after five. */

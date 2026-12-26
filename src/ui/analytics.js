@@ -15,9 +15,8 @@
  *
  * Every call is a no-op when gtag is missing (ad blocker, banner refusal, tests), and a failure
  * here never reaches the game. The page loads GA only off localhost (index.html).
- * Sinbad's own anonymous counts are the three NEW parameters `trades`, `sails` and `forced_tens`:
- * on hand_end (a voyage) they are that voyage's totals over all seats; on game_end they are the
- * whole game's totals. Register each as a custom metric in GA (event scope).
+ * Sinbad's own anonymous count is `sails`: how many tricks sent the ship sailing, over a voyage on hand_end
+ * and over the whole game on game_end.
  */
 
 import { GAME_SLUG } from '../game-config.js';
@@ -28,8 +27,8 @@ export const ALLOWED_PARAMS = [
   'game_name', 'player_count', 'human_players', 'bot_players', 'bot_levels', 'rules_code',
   'hand_number', 'hands', 'tricks', 'duration_seconds',
   'winner_seat_type', 'winning_score', 'winning_margin', 'tiebreak_used', 'human_rank',
-  // new for Sinbad (counts only): trades laid sideways, ships sailed (a card that did not follow or that carries a serpent, at most one per player per trick), strict forced 10s (the 10 was the only island-cargo card held)
-  'trades', 'sails', 'forced_tens',
+  // Sinbad's own (a count only): tricks after which the ship sailed
+  'sails',
 ];
 
 export const EVENT_NAMES = [
@@ -82,7 +81,6 @@ const baseOf = (info) => ({
   ...seatCounts(info.seats || []),
   rules_code: info.rulesCode || 'std',
 });
-const total = (a) => (Array.isArray(a) ? a.reduce((x, y) => x + (Number.isFinite(y) ? y : 0), 0) : undefined);
 const secondsSince = (t) => Math.max(0, Math.round((clock() - t) / 1000));
 
 export function trackGameStart(info) {
@@ -106,9 +104,7 @@ export function trackHandEnd(info) {
       ...game.base,
       hand_number: info.event.handNo + 1,
       tricks: rec && Array.isArray(rec.tricks) ? rec.tricks.length : undefined,
-      trades: rec ? total(rec.trades) : undefined,
-      sails: rec ? total(rec.sails) : undefined,
-      forced_tens: rec ? total(rec.forcedTens) : undefined,
+      sails: rec ? rec.sails : undefined,
       duration_seconds: secondsSince(game.startedAt),
     });
   } catch { /* silent */ }
@@ -129,9 +125,7 @@ export function resultSummary(info) {
     tiebreak_used: res.tiebreakUsed ? 'yes' : 'no',
     human_rank: humanRanks.length ? Math.min(...humanRanks) : undefined,
     tricks,
-    trades: st ? st.measures.trades : undefined,
     sails: st ? st.measures.sails : undefined,
-    forced_tens: st ? st.measures.forcedTens : undefined,
   };
 }
 

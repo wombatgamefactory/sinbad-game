@@ -1,7 +1,7 @@
 // bots.mjs - the bots: registry, determinism, no view mutation, legality of every move at every player
 // count and under every variant value, Medium against the Python heuristic's recorded decisions,
-// Medium's habits on hand-built positions, the archetypes, Hard (timing, budget, timeout fallback,
-// sampling under TRADE=optional) and strength checks (Easy < Medium < Hard).
+// Medium's habits on hand-built positions, the archetypes, Hard (steering the ship, timing, budget, timeout
+// fallback, sampling) and strength checks (Easy < Medium < Hard).
 //
 // Semantics: PERMANENTLY GREEN. Exit 1 on any failure.
 //   node tests/bots.mjs                    the default run (a few minutes: the legality sweep, the decision
@@ -20,12 +20,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   createGame, applyAction, viewFor, legalActionsFromView, getActionBlockReason, makeRng, deriveSeed, VARIANTS, rngPick,
-  SUITS, playableCards, resolveVariants, deriveParams, shownVoids, determinise,
+  SUITS, cardSuit, fullDeck, resolveVariants, deriveParams, shownVoids, determinise,
 } from '../src/engine/index.js';
 import { getBot, botLevels, registerBot, getFallbackBot } from '../src/bots/index.js';
 import { searchAction, samplingView, samplesFor, HARD_SAMPLES, HARD_MIN_SAMPLES, HARD_MAX_ROLLOUTS, HARD_TIME_BUDGET_MS } from '../src/bots/hard.js';
 import { mediumChoose } from '../src/bots/medium.js';
-import { suite, position, same, RING6 } from './lib.mjs';
+import { suite, position, same } from './lib.mjs';
 
 const ARGS = process.argv.slice(2);
 const flag = (name) => ARGS.includes(`--${name}`);
@@ -38,7 +38,7 @@ function botOf(level) {
   if (/^hard:\d+$/.test(level)) return { id: level, chooseAction: (view, rng) => searchAction(view, rng, { samples: Number(level.slice(5)) }).action };
   return getBot(level);
 }
-const sameAction = (a, b) => a.type === b.type && a.card === b.card && a.island === b.island;
+const sameAction = (a, b) => a.type === b.type && a.card === b.card;
 
 /** Plays one game; `levels[seat]` names each seat's bot. Bots get the view and their own rng only. */
 function playGame({ levels, seed, rules = {}, checkView = true }) {
@@ -162,8 +162,8 @@ const info = (s) => console.log(`  info: ${s}`);
   const levels = botLevels();
   const ids = levels.map((l) => l.id);
   check('registry: easy, medium and hard are offered', ['easy', 'medium', 'hard'].every((id) => levels.some((l) => l.id === id && l.offered)));
-  const sim = ['always-duck', 'win-trades', 'random-moor', 'serpent-hoarder', 'naive'];
-  check('registry: the five archetypes are registered and not offered', sim.every((id) => levels.some((l) => l.id === id && !l.offered)));
+  const sim = ['always-duck', 'serpent-hoarder', 'naive'];
+  check('registry: the archetypes are registered and not offered', sim.every((id) => levels.some((l) => l.id === id && !l.offered)));
   check('registry: nothing else is hidden but the plain references high and low', levels.filter((l) => !l.offered).length === sim.length + 2 && levels.some((l) => l.id === 'high') && levels.some((l) => l.id === 'low') && levels.filter((l) => l.offered).length === 3, ids.join(','));
   check('registry: an unknown level is refused with the known list', (() => { try { getBot('genius'); return false; } catch (e) { return /Known:/.test(e.message); } })());
   check('registry: a bot needs an id and a chooseAction', (() => { try { registerBot({ id: 'x' }); return false; } catch { return true; } })());
@@ -176,17 +176,18 @@ const info = (s) => console.log(`  info: ${s}`);
   const seat = g.toAct;
   const view = viewFor(g, seat);
   let ok = true;
-  for (const id of ['easy', 'medium', 'hard-fast', 'always-duck', 'win-trades', 'random-moor', 'serpent-hoarder', 'naive']) {
+  for (const id of ['easy', 'medium', 'hard-fast', 'always-duck', 'serpent-hoarder', 'naive']) {
     const a = botOf(id).chooseAction(view, { s: 5 });
     const b = botOf(id).chooseAction(view, { s: 5 });
     if (!sameAction(a, b)) ok = false;
   }
-  check('determinism: the same view and the same rng give the same action, for every bot (moor)', ok);
+  check('determinism: the same view and the same rng give the same action, for every bot', ok);
   const r1 = { s: 9 }; const r2 = { s: 9 };
   getBot('easy').chooseAction(view, r1);
   check('determinism: a bot advances only the rng it is given', r1.s !== r2.s);
   const rng = makeRng('pick');
-  check('determinism: rngPick returns an element', legalActionsFromView(view).some((a) => sameAction(a, rngPick(rng, legalActionsFromView(view)))));
+  const picked = rngPick(rng, legalActionsFromView(view));
+  check('determinism: rngPick returns an element', legalActionsFromView(view).some((a) => sameAction(a, picked)));
   // The same on a mid-voyage position, and a whole game replays from its seed.
   const a1 = playGame({ levels: ['medium', 'hard-fast', 'naive', 'easy'], seed: 'replay' });
   const a2 = playGame({ levels: ['medium', 'hard-fast', 'naive', 'easy'], seed: 'replay' });
@@ -195,10 +196,10 @@ const info = (s) => console.log(`  info: ${s}`);
 
 // ---------- 3. legality at every player count and variant ----------
 {
-  const CHEAP = ['easy', 'medium', 'always-duck', 'win-trades', 'random-moor', 'serpent-hoarder', 'naive', 'high', 'low'];
+  const CHEAP = ['easy', 'medium', 'always-duck', 'serpent-hoarder', 'naive', 'high', 'low'];
   const nonDefault = VARIANTS.flatMap((v) => v.values.filter((x) => x !== v.default).map((x) => ({ [v.name]: x })));
   const allOn = Object.assign({}, ...nonDefault);
-  const rulesSets = [{}, ...nonDefault, allOn, { MOOR: 'score', TRADE: 'optional' }, { TIE: 'real', SCORING: 'serpents', VOYAGES: 'four' }];
+  const rulesSets = [{}, ...nonDefault, allOn, { TWINS: 'apart', SCORING: 'serpents' }];
   const per = (rules) => (Object.keys(rules).length === 0 ? (FULL ? 1500 : 500) : (FULL ? 120 : 40));
   const stats = { games: 0, refusals: 0, illegal: 0, mutated: 0, unfinished: 0, seatsByLevel: {} };
   const tally = (r, levels) => {
@@ -244,196 +245,71 @@ const info = (s) => console.log(`  info: ${s}`);
 // ---------- 4. Medium against the Python heuristic's recorded decisions ----------
 {
   const fx = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/python-bot-decisions.json', import.meta.url)), 'utf8'));
-  const AB = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn';
-  const cardOf = (c) => `${SUITS[Math.floor(AB.indexOf(c) / 10)]}-${(AB.indexOf(c) % 10) + 1}`;
-  const charOf = (card) => AB[SUITS.indexOf(card.slice(0, card.indexOf('-'))) * 10 + Number(card.slice(card.indexOf('-') + 1)) - 1];
-  const rules = resolveVariants({});
-  const params = deriveParams(rules, 4);
-  const MODE = { L: 'lead', F: 'follow', T: 'trade', D: 'discard' };
-  const ringOf = (g) => [...g].map((d) => SUITS[Number(d)]);
-
-  const tally = { plays: 0, exactPython: 0, ownChoiceHeuristic: 0, inCanonical: 0, rngTie: 0, orderTie: 0, legalSetMismatch: 0, detMismatch: 0, rngOutside: 0, uncovered: 0, rngDrawsChecked: 0 };
-  const byTag = {};
-  let mismatchSample = [];
+  const DECK = fullDeck();
+  const cardOf = (c) => DECK[fx.alphabet.indexOf(c)];
+  const t = { n: 0, det: 0, outside: 0, uncovered: 0, ties: 0 };
+  const branch = { lead: 0, follow: 0, void: 0 };
+  const sample = [];
   fx.play.forEach((r, idx) => {
-    tally.plays++;
-    const hand = [...r.h].map(cardOf);
-    const ring = ringOf(r.g);
-    const led = r.l === '-' ? null : SUITS[Number(r.l)];
-    const ships = [r.i, null, null, null];
-    const trick = led === null ? null : { ledSuit: led, plays: [...Array(r.p.length / 2).keys()].map((j) => ({ seat: j + 1, card: cardOf(r.p[2 * j]), mode: MODE[r.p[2 * j + 1]] })) };
-    const ctx = { seat: 0, hand, trick, params, rules, ring, ships, phase: 'play' };
-    const legal = playableCards(hand, led, ring[r.i], rules).map((card) => ({ type: 'play', card }));
-    if (!same([...legal.map((a) => charOf(a.card))].sort(), [...r.c].sort())) { tally.legalSetMismatch++; return; }
-    const canon = new Set(r.k);
-    const allowed = new Set(r.a || r.k);
-    const det = charOf(mediumChoose(ctx, legal, null).card);
-    byTag[r.t] = (byTag[r.t] || 0) + 1;
-    if (!canon.has(det)) { tally.detMismatch++; if (mismatchSample.length < 5) mismatchSample.push(`#${idx} ${r.t} hand ${r.h} got ${det} want ${r.k}`); return; }
-    if (canon.size === 1) tally.exactPython++;
-    if (r.y !== undefined) { if (allowed.has(r.y) && (allowed.size > 1 || det === r.y)) tally.ownChoiceHeuristic++; }
-    tally.inCanonical++;
-    if (allowed.size > 1) {
-      if (canon.size > 1) tally.rngTie++; else tally.orderTie++;
-      const rng = makeRng(`match-${idx}`);
-      const seen = new Set();
-      for (let d = 0; d < 48; d++) {
-        const c = charOf(mediumChoose(ctx, legal, rng).card);
-        tally.rngDrawsChecked++;
-        if (!allowed.has(c)) { tally.rngOutside++; break; }
-        seen.add(c);
-      }
-      if (seen.size < allowed.size) tally.uncovered++;
-    }
-  });
-  const moorTally = { moors: 0, detOutside: 0, rngOutside: 0, uncovered: 0, pythonInside: 0 };
-  fx.moor.forEach((r, idx) => {
-    moorTally.moors++;
-    const hand = [...r.h].map(cardOf);
-    const ring = ringOf(r.g);
-    const tied = new Set([...r.t].map((d) => SUITS[Number(d)]));
-    const allowed = new Set(ring.map((c, i) => (tied.has(c) ? i : -1)).filter((i) => i >= 0));
-    const legal = Array.from({ length: 8 }, (_, island) => ({ type: 'moor', island }));
-    const ctx = { seat: 0, hand, trick: null, params, rules, ring, ships: [null, null, null, null], phase: 'moor' };
-    if (allowed.has(r.y)) moorTally.pythonInside++;
-    if (!allowed.has(mediumChoose(ctx, legal, null).island)) moorTally.detOutside++;
-    const rng = makeRng(`moor-${idx}`);
+    t.n++;
+    const params = deriveParams(resolveVariants({}), r.n);
+    const plays = [...r.t].map((c) => ({ card: cardOf(c) }));
+    const trick = plays.length ? { plays, ledSuit: cardSuit(plays[0].card), trumps: SUITS[r.u] } : null;
+    const legal = [...r.c].map((c) => ({ type: 'play', card: cardOf(c) }));
+    branch[!trick ? 'lead' : cardSuit(legal[0].card) === trick.ledSuit && legal.every((a) => cardSuit(a.card) === trick.ledSuit) ? 'follow' : 'void']++;
+    const ok = new Set([...r.k].map(cardOf));
+    if (ok.size > 1) t.ties++;
+    const ctx = { n: r.n, trick, params };
+    const det = mediumChoose(ctx, legal, null).card;
+    if (!ok.has(det)) { t.det++; if (sample.length < 4) sample.push(`#${idx} ${det} not in ${[...ok]}`); }
+    const rng = makeRng(`match-${idx}`);
     const seen = new Set();
-    for (let d = 0; d < 96; d++) {
-      const i = mediumChoose(ctx, legal, rng).island;
-      if (!allowed.has(i)) { moorTally.rngOutside++; break; }
-      seen.add(i);
-    }
-    if (seen.size < allowed.size) moorTally.uncovered++;
+    for (let d = 0; d < 60; d++) seen.add(mediumChoose(ctx, legal, rng).card);
+    if ([...seen].some((c) => !ok.has(c))) t.outside++;
+    if (seen.size < ok.size) t.uncovered++;
   });
-  check(`decision-match: all ${tally.plays} recorded play decisions are legal sets the engine agrees with`, tally.legalSetMismatch === 0, `${tally.legalSetMismatch} differ`);
-  check('decision-match: Medium (no rng) returns a card the Python can return, on every recorded decision', tally.detMismatch === 0, `${tally.detMismatch}: ${mismatchSample.join(' | ')}`);
-  check('decision-match: Medium (with an rng) never returns a card outside the Python\'s possible set', tally.rngOutside === 0, `${tally.rngOutside}`);
-  check('decision-match: with an rng Medium reaches every card the Python can return (ties are ties)', tally.uncovered === 0, `${tally.uncovered}`);
-  check('decision-match: the Python\'s own choice in its own heuristic games is in that possible set (script self-check)', tally.ownChoiceHeuristic === fx.play.filter((r) => r.y !== undefined).length, `${tally.ownChoiceHeuristic}`);
-  check(`decision-match: all ${moorTally.moors} Python moorings are islands of a longest cargo, and so are Medium's (with and without an rng, all of them reached)`, moorTally.detOutside === 0 && moorTally.rngOutside === 0 && moorTally.uncovered === 0 && moorTally.pythonInside === moorTally.moors, JSON.stringify(moorTally));
-  const tags = Object.keys(byTag);
-  const need = ['lead-one', 'lead-low', 'follow-clean-win', 'follow-duck-serp', 'follow-duck-high', 'follow-forced-win', 'trade-clean-win', 'trade-duck-serp', 'trade-duck-high', 'trade-forced-win', 'discard-ten', 'discard-one', 'discard-high'];
-  check('decision-match: every branch of the heuristic is covered at least 25 times', need.every((t) => (byTag[t] || 0) >= 25), JSON.stringify(byTag));
-  check('decision-match: the fixture is the Python\'s (positions from heuristic games and from random games)', fx.play.some((r) => r.s === 'h') && fx.play.some((r) => r.s === 'r') && fx.meta.sim.includes('unchanged'));
-  info(`decision-match: ${tally.plays} play decisions + ${moorTally.moors} moorings from ${fx.meta.voyagesPerCount.heuristic * 4} heuristic and ${fx.meta.voyagesPerCount.random * 4} random voyages; ${tally.exactPython} have one possible card and Medium plays it; ${tally.rngTie} are rng ties (Python's rng.choice), ${tally.orderTie} are order ties (Python's set order); ${tally.rngDrawsChecked} rng draws checked; mismatches: ${tally.detMismatch + tally.rngOutside + tally.legalSetMismatch + moorTally.detOutside + moorTally.rngOutside}`);
-  info(`decision-match branches: ${JSON.stringify(byTag)}`);
+  check(`decision-match: on all ${t.n} recorded positions Medium (no rng) plays a card the Python can play`, t.det === 0 && t.n > 1500, `${t.det}: ${sample.join(' | ')}`);
+  check('decision-match: with an rng it never plays any other card, and reaches every one the Python can', t.outside === 0 && t.uncovered === 0, JSON.stringify(t));
+  check('decision-match: leads, follows and void hands are all well covered', Object.values(branch).every((x) => x >= 150), JSON.stringify(branch));
+  info(`decision-match: ${t.n} positions (${JSON.stringify(branch)}), ${t.ties} with a tie`);
 }
 
-// ---------- 5. Medium's habits on hand-built positions (and the variant extensions) ----------
+// ---------- 5. Medium's habits on hand-built positions (Silk is trumps unless said) ----------
+const med = (g, seat, rng = null) => getBot('medium').chooseAction(viewFor(g, seat), rng).card;
+/** 4 players: seat 0 leads `lead`, seat 1 holds `hand` and is to act. */
+const facing = (lead, hand, opts = {}) => {
+  const filler = ['amber-6', 'amber-7', 'pearls-8', 'pearls-7'].filter((c) => !hand.includes(c));
+  const g = position({ hands: [[lead, filler[0], filler[1]], hand, ['spice-2', 'pearls-3', 'amber-3'], ['spice-6', 'pearls-6', 'amber-4']], leader: 0, ...opts });
+  g.manualSeats = [0, 1, 2, 3];
+  applyAction(g, { type: 'play', card: lead });
+  return g;
+};
 {
-  const med = (g, seat, rng = null) => getBot('medium').chooseAction(viewFor(g, seat), rng);
-  const moor = createGame({ seed: 3, players: 4, firstDealer: 3, deals: [{ hands: [
-    ['silk-1', 'silk-2', 'silk-3', 'silk-4', 'silk-5', 'pearls-1', 'pearls-2', 'spice-1', 'amber-1', 'amber-2'],
-    ['silk-6', 'silk-7', 'silk-8', 'silk-9', 'silk-10', 'pearls-3', 'pearls-4', 'spice-2', 'amber-3', 'amber-4'],
-    ['pearls-5', 'pearls-6', 'pearls-7', 'pearls-8', 'pearls-9', 'pearls-10', 'spice-3', 'spice-4', 'amber-5', 'amber-6'],
-    ['spice-5', 'spice-6', 'spice-7', 'spice-8', 'spice-9', 'spice-10', 'amber-7', 'amber-8', 'amber-9', 'amber-10']],
-    ring: RING6 }] });
-  check('medium: moors at an island of the cargo it holds most of', moor.ring[med(moor, 0).island] === 'silk');
-  // A 5-5 split: it picks one of the two longest cargoes, and with an rng reaches both.
-  const split = createGame({ seed: 3, players: 4, firstDealer: 3, deals: [{ hands: [
-    ['silk-1', 'silk-2', 'silk-3', 'silk-4', 'silk-5', 'pearls-1', 'pearls-2', 'pearls-3', 'pearls-4', 'pearls-5'],
-    ['silk-6', 'silk-7', 'silk-8', 'silk-9', 'silk-10', 'pearls-6', 'pearls-7', 'amber-3', 'amber-4', 'spice-2'],
-    ['spice-3', 'spice-4', 'amber-5', 'amber-6', 'amber-7', 'amber-8', 'amber-9', 'amber-10', 'spice-5', 'spice-6'],
-    ['spice-7', 'spice-8', 'spice-9', 'spice-10', 'pearls-8', 'pearls-9', 'pearls-10', 'amber-1', 'amber-2', 'spice-1']],
-    ring: RING6 }] });
-  const seenCargoes = new Set();
-  const rngM = makeRng('split');
-  for (let i = 0; i < 40; i++) seenCargoes.add(split.ring[med(split, 0, rngM).island]);
-  check('medium: a tie between longest cargoes is broken at random (both reached), never outside them', seenCargoes.size === 2 && seenCargoes.has('silk') && seenCargoes.has('pearls'));
-  check('medium: with no rng the same tie goes to the first cargo in cargo order', split.ring[med(split, 0).island] === 'pearls');
-
-  const lead = position({ hands: [['spice-1', 'spice-5', 'pearls-4'], ['spice-2', 'pearls-2', 'amber-2'], ['spice-3', 'pearls-3', 'amber-3'], ['spice-4', 'pearls-5', 'amber-4']], leader: 0 });
-  check('medium: leads a 1 when it holds one', med(lead, 0).card === 'spice-1');
-  const lead2 = position({ hands: [['spice-3', 'spice-5', 'pearls-4'], ['spice-2', 'pearls-2', 'amber-2'], ['spice-4', 'pearls-3', 'amber-3'], ['spice-6', 'pearls-5', 'amber-4']], leader: 0 });
-  check('medium: with no 1, leads the lowest card of its longest cargo', med(lead2, 0).card === 'spice-3');
-  const clean = position({ hands: [['spice-3', 'pearls-4', 'pearls-5'], ['spice-4', 'spice-8', 'amber-2'], ['spice-2', 'pearls-3', 'amber-3'], ['spice-5', 'pearls-6', 'amber-4']], leader: 0 });
-  applyAction(clean, { type: 'play', card: 'spice-3' });
-  check('medium: takes a clean trick with the lowest winner', med(clean, 1).card === 'spice-4');
-  const dirty = position({ hands: [['spice-1', 'pearls-4', 'pearls-5'], ['spice-4', 'spice-10', 'amber-2'], ['spice-2', 'pearls-3', 'amber-3'], ['spice-5', 'pearls-6', 'amber-4']], leader: 0 });
-  applyAction(dirty, { type: 'play', card: 'spice-1' });
-  check('medium: a trick with a serpent, nothing to duck with: it wins as cheaply as it can', med(dirty, 1).card === 'spice-4');
-  const duck = position({ hands: [['spice-10', 'pearls-4', 'pearls-5'], ['spice-1', 'spice-3', 'amber-2'], ['spice-2', 'pearls-3', 'amber-3'], ['spice-5', 'pearls-6', 'amber-4']], leader: 0 });
-  applyAction(duck, { type: 'play', card: 'spice-10' });
-  check('medium: a dirty trick it cannot win: it ducks, shedding its serpent card first', med(duck, 1).card === 'spice-1');
-  const duck2 = position({ hands: [['spice-10', 'pearls-4', 'pearls-5'], ['spice-4', 'spice-3', 'amber-2'], ['spice-2', 'pearls-3', 'amber-3'], ['spice-5', 'pearls-6', 'amber-4']], leader: 0 });
-  applyAction(duck2, { type: 'play', card: 'spice-10' });
-  check('medium: ducking with no serpent to shed: the highest loser', med(duck2, 1).card === 'spice-4');
-  const disc = position({ hands: [['spice-5', 'pearls-4', 'pearls-5'], ['amber-10', 'amber-3', 'silk-2'], ['spice-2', 'pearls-3', 'amber-5'], ['spice-6', 'pearls-6', 'amber-4']], ships: [0, 2, 0, 0], leader: 0 });
-  applyAction(disc, { type: 'play', card: 'spice-5' });
-  check('medium: a discard sheds a 10 first', med(disc, 1).card === 'amber-10');
-  const disc1 = position({ hands: [['spice-5', 'pearls-4', 'pearls-5'], ['amber-1', 'amber-3', 'silk-2'], ['spice-2', 'pearls-3', 'amber-5'], ['spice-6', 'pearls-6', 'amber-4']], ships: [0, 2, 0, 0], leader: 0 });
-  applyAction(disc1, { type: 'play', card: 'spice-5' });
-  check('medium: no 10 to discard: a 1', med(disc1, 1).card === 'amber-1');
-  const disc3 = position({ hands: [['spice-5', 'pearls-4', 'pearls-5'], ['amber-6', 'amber-3', 'silk-2'], ['spice-2', 'pearls-3', 'amber-5'], ['spice-6', 'pearls-6', 'amber-4']], ships: [0, 2, 0, 0], leader: 0 });
-  applyAction(disc3, { type: 'play', card: 'spice-5' });
-  check('medium: no 10 or 1 to discard: the highest card', med(disc3, 1).card === 'amber-6');
-  // A trade: island silk (index 1), void in spice, silk 3 and silk 9 against a spice 5 lead (clean): the lowest winner is 9.
-  const trade = position({ hands: [['spice-5', 'pearls-4', 'pearls-5'], ['silk-3', 'silk-9', 'amber-2'], ['spice-2', 'pearls-3', 'amber-5'], ['spice-6', 'pearls-6', 'amber-4']], ships: [0, 1, 0, 0], leader: 0 });
-  applyAction(trade, { type: 'play', card: 'spice-5' });
-  check('medium: a trade on a clean trick it can win: the lowest winning rank', med(trade, 1).card === 'silk-9');
-
-  // ---- variants (beyond the Python) ----
-  // TRADE=optional: void in spice, island silk with a silk 10 and an amber 2, a serpent already in the trick: duck with the amber discard.
-  const optHands = [['spice-1', 'pearls-4', 'pearls-5'], ['silk-10', 'amber-2', 'amber-3'], ['spice-2', 'pearls-3', 'amber-5'], ['spice-5', 'pearls-6', 'amber-4']];
-  const mand = position({ hands: optHands, ships: [0, 1, 0, 0], leader: 0 });
-  applyAction(mand, { type: 'play', card: 'spice-1' });
-  const opt = position({ hands: optHands, ships: [0, 1, 0, 0], leader: 0, rules: { TRADE: 'optional' } });
-  applyAction(opt, { type: 'play', card: 'spice-1' });
-  check('variant trade=mandatory: the forced 10 must be traded (one legal card, so the engine plays it)', mand.tricks.length >= 1 && mand.tricks[0].plays[1].card === 'silk-10' && mand.tricks[0].plays[1].mode === 'trade');
-  check('variant trade=optional: on a dirty trick it discards instead of trading its 10', legalActionsFromView(viewFor(opt, 1)).length === 3 && ['amber-2', 'amber-3'].includes(med(opt, 1).card));
-  const optClean = position({ hands: [['spice-5', 'pearls-4', 'pearls-5'], ['silk-8', 'amber-2', 'amber-3'], ['spice-2', 'pearls-3', 'amber-5'], ['spice-6', 'pearls-6', 'amber-4']], ships: [0, 1, 0, 0], leader: 0, rules: { TRADE: 'optional' } });
-  applyAction(optClean, { type: 'play', card: 'spice-5' });
-  check('variant trade=optional: on a clean trick it still takes it cheaply with a winning trade', med(optClean, 1).card === 'silk-8');
-  // TIE=real: seat 1 trades silk-7 (counts as spice 7); seat 2 holds spice-7 and spice-9: real 7 now wins, so 7 is the lowest winner.
-  const tieHands = [['spice-5', 'pearls-4', 'pearls-5'], ['silk-7', 'amber-2', 'amber-3'], ['spice-7', 'spice-9', 'amber-5'], ['spice-6', 'pearls-6', 'amber-4']];
-  const tieFirst = position({ hands: tieHands, ships: [0, 1, 0, 0], leader: 0 });
-  const tieReal = position({ hands: tieHands, ships: [0, 1, 0, 0], leader: 0, rules: { TIE: 'real' } });
-  for (const g of [tieFirst, tieReal]) applyAction(g, { type: 'play', card: 'spice-5' }); // seat 1's lone silk 7 is traded by the engine
-  check('variant tie=first: a spice 7 only ties the traded 7 and loses, so it needs the 9 to win', med(tieFirst, 2).card === 'spice-9');
-  check('variant tie=real: a spice 7 beats the traded 7, so it wins cheaply with the 7', med(tieReal, 2).card === 'spice-7');
-  // SCORING=serpents: a clean trick is worth nothing, so it ducks instead of winning.
-  const scHands = [['spice-5', 'pearls-4', 'pearls-5'], ['spice-8', 'spice-2', 'amber-3'], ['spice-4', 'pearls-3', 'amber-5'], ['spice-6', 'pearls-6', 'amber-4']];
-  const scStd = position({ hands: scHands, leader: 0 });
-  const scSer = position({ hands: scHands, leader: 0, rules: { SCORING: 'serpents' } });
-  for (const g of [scStd, scSer]) applyAction(g, { type: 'play', card: 'spice-5' });
-  check('variant scoring=tricks: a clean trick is won with the lowest winner', med(scStd, 1).card === 'spice-8');
-  check('variant scoring=serpents: tricks score nothing, so it ducks', med(scSer, 1).card === 'spice-2');
-  // MOOR=score: the engine asks the trailing player last; Medium moors by its own hand whenever it is asked.
-  const ms = createGame({ seed: 12, players: 3, rules: { MOOR: 'score' }, firstDealer: 0 });
-  check('variant moor=score: Medium moors when asked, at any mooring position', (() => { let ok = true; while (ms.phase === 'moor') { const a = getBot('medium').chooseAction(viewFor(ms, ms.toAct), { s: 1 }); ok = ok && a.type === 'moor'; applyAction(ms, a); } return ok; })());
+  const lead = (h) => position({ hands: [h, ['spice-2', 'pearls-2', 'amber-2'], ['spice-4', 'pearls-3', 'amber-3'], ['spice-6', 'pearls-6', 'amber-4']], leader: 0 });
+  check('medium: leads a 1 when it holds one', med(lead(['spice-1', 'spice-5', 'pearls-4']), 0) === 'spice-1');
+  check('medium: with no 1, leads the lowest card of its longest cargo', med(lead(['spice-3', 'spice-5', 'pearls-4']), 0) === 'spice-3');
+  check('medium: takes a clean trick with the lowest winner', med(facing('spice-3', ['spice-4', 'spice-8', 'amber-2']), 1) === 'spice-4');
+  check('medium: a trick with a serpent in it, it ducks if it can', med(facing('spice-10', ['spice-4', 'spice-3', 'amber-2']), 1) === 'spice-4');
+  check('medium: ducking, it sheds its own serpent first', med(facing('spice-10', ['spice-1', 'spice-3', 'amber-2']), 1) === 'spice-1');
+  check('medium: void in the led cargo, a 10 goes on somebody else\'s trick', med(facing('spice-5', ['amber-10', 'amber-2', 'pearls-2']), 1) === 'amber-10');
+  check('medium: void, clean trick, nothing to shed: it trumps in, as low as it can', med(facing('spice-5', ['silk-3', 'silk-7', 'amber-2']), 1) === 'silk-3');
+  check('medium: void, the trick holds two serpents: it does not trump', med(facing('spice-10', ['silk-3', 'silk-7', 'amber-2']), 1) === 'amber-2');
+  check('medium: the same hand with Amber as trumps (the ship at island 3) keeps the Silk for a discard', med(facing('spice-10', ['silk-3', 'silk-7', 'amber-2'], { ship: 2 }), 1) === 'silk-7');
+  check('variant scoring=serpents: a trick is worth nothing, so it ducks where the standard bot wins', med(facing('spice-5', ['spice-8', 'spice-2', 'amber-3'], { rules: { SCORING: 'serpents' } }), 1) === 'spice-2' && med(facing('spice-5', ['spice-8', 'spice-2', 'amber-3']), 1) === 'spice-8');
 }
 
 // ---------- 6. the archetypes ----------
 {
-  const view = (g, seat) => viewFor(g, seat);
-  const hands = [['spice-3', 'spice-9', 'pearls-4'], ['spice-4', 'spice-8', 'amber-2'], ['spice-2', 'pearls-3', 'amber-3'], ['spice-5', 'pearls-6', 'amber-4']];
-  const g0 = position({ hands, leader: 0 });
-  check('naive: leads its highest card', getBot('naive').chooseAction(view(g0, 0), { s: 1 }).card === 'spice-9');
-  const mooring = createGame({ seed: 4, players: 3 });
-  check('naive: moors at island 1 (index 0)', getBot('naive').chooseAction(viewFor(mooring, mooring.toAct), { s: 1 }).island === 0);
-  const g1 = position({ hands, leader: 0 }); applyAction(g1, { type: 'play', card: 'spice-3' });
-  check('naive: wins with the lowest card that beats the trick', getBot('naive').chooseAction(view(g1, 1), { s: 1 }).card === 'spice-4');
-  const g2 = position({ hands: [['spice-9', 'spice-8', 'pearls-4'], ['spice-4', 'spice-6', 'amber-2'], ['spice-2', 'pearls-3', 'amber-3'], ['spice-5', 'pearls-6', 'amber-4']], leader: 0 }); applyAction(g2, { type: 'play', card: 'spice-9' });
-  check('naive: cannot win, plays its lowest legal card', getBot('naive').chooseAction(view(g2, 1), { s: 1 }).card === 'spice-4');
-  check('always-duck: a clean trick it could win with a 4 it ducks high instead (Medium would win)', (() => { const g = position({ hands: [['spice-3', 'pearls-4', 'pearls-5'], ['spice-1', 'spice-4', 'amber-2'], ['spice-2', 'pearls-3', 'amber-3'], ['spice-5', 'pearls-6', 'amber-4']], leader: 0 }); applyAction(g, { type: 'play', card: 'spice-3' }); return getBot('always-duck').chooseAction(view(g, 1), { s: 1 }).card === 'spice-1' && getBot('medium').chooseAction(view(g, 1), null).card === 'spice-4'; })());
-  check('always-duck: forced to win, wins as cheaply as it can', (() => { const g = position({ hands: [['spice-3', 'pearls-4', 'pearls-5'], ['spice-5', 'spice-9', 'amber-2'], ['spice-2', 'pearls-3', 'amber-3'], ['spice-6', 'pearls-6', 'amber-4']], leader: 0 }); applyAction(g, { type: 'play', card: 'spice-3' }); return getBot('always-duck').chooseAction(view(g, 1), { s: 1 }).card === 'spice-5'; })());
-  // win-trades: a dirty trick (seat 1 discarded an amber 10 onto a spice 5), seat 2 on island silk holds silk 2 and silk 8.
-  const gt = position({ hands: [['spice-5', 'pearls-4', 'pearls-5'], ['amber-10', 'amber-3', 'pearls-1'], ['silk-2', 'silk-8', 'amber-5'], ['spice-6', 'pearls-6', 'amber-4']], ships: [0, 0, 1, 0], leader: 0 });
-  applyAction(gt, { type: 'play', card: 'spice-5' });
-  applyAction(gt, { type: 'play', card: 'amber-10' });
-  check('win-trades: on a dirty trick it trades the lowest card that wins (silk 8) where Medium ducks with silk 2', gt.toAct === 2 && getBot('win-trades').chooseAction(view(gt, 2), { s: 1 }).card === 'silk-8' && getBot('medium').chooseAction(view(gt, 2), null).card === 'silk-2');
-  const gt2 = position({ hands: [['spice-9', 'pearls-4', 'pearls-5'], ['silk-2', 'silk-6', 'silk-8'], ['spice-2', 'pearls-3', 'amber-5'], ['spice-1', 'pearls-1', 'amber-4']], ships: [0, 1, 0, 0], leader: 0 });
-  applyAction(gt2, { type: 'play', card: 'spice-9' });
-  check('win-trades: when no trade card can win it plays as Medium does', getBot('win-trades').chooseAction(view(gt2, 1), { s: 1 }).card === getBot('medium').chooseAction(view(gt2, 1), null).card);
-  const ids = new Set();
-  const rr = makeRng('rm');
-  for (let i = 0; i < 80; i++) ids.add(getBot('random-moor').chooseAction(viewFor(mooring, mooring.toAct), rr).island);
-  check('random-moor: moors anywhere (at least 6 of the 8 islands in 80 draws)', ids.size >= 6, `${ids.size}`);
+  const pick = (id, g, seat) => getBot(id).chooseAction(viewFor(g, seat), { s: 1 }).card;
+  const start = position({ hands: [['spice-3', 'spice-9', 'pearls-4'], ['spice-4', 'spice-8', 'amber-2'], ['spice-2', 'pearls-3', 'amber-3'], ['spice-5', 'pearls-6', 'amber-4']], leader: 0 });
+  check('naive: leads its highest card', pick('naive', start, 0) === 'spice-9');
+  check('naive: wins with the lowest card that beats the trick, trumps included', pick('naive', facing('spice-3', ['spice-4', 'spice-8', 'amber-2']), 1) === 'spice-4' && pick('naive', facing('spice-10', ['silk-7', 'silk-3', 'amber-2']), 1) === 'silk-3');
+  check('naive: cannot win, plays its lowest legal card', pick('naive', facing('spice-9', ['spice-4', 'spice-6', 'amber-2']), 1) === 'spice-4');
+  check('always-duck: ducks a clean trick that Medium would take', pick('always-duck', facing('spice-3', ['spice-1', 'spice-4', 'amber-2']), 1) === 'spice-1');
+  check('always-duck: forced to win, wins as cheaply as it can', pick('always-duck', facing('spice-3', ['spice-5', 'spice-9', 'amber-2']), 1) === 'spice-5');
   const gh = position({ hands: [['spice-1', 'spice-5', 'pearls-4'], ['spice-2', 'pearls-2', 'amber-2'], ['spice-3', 'pearls-3', 'amber-3'], ['spice-4', 'pearls-5', 'amber-4']], leader: 0 });
-  check('serpent-hoarder: keeps its 1 (Medium would lead it) and leads its lowest quiet card', getBot('serpent-hoarder').chooseAction(view(gh, 0), { s: 1 }).card !== 'spice-1' && getBot('medium').chooseAction(view(gh, 0), null).card === 'spice-1');
-  const gh2 = position({ hands: [['spice-9', 'pearls-4', 'pearls-5'], ['spice-1', 'spice-10', 'amber-2'], ['spice-2', 'pearls-3', 'amber-3'], ['spice-5', 'pearls-6', 'amber-4']], leader: 0 }); applyAction(gh2, { type: 'play', card: 'spice-9' });
-  check('serpent-hoarder: forced to follow with serpent cards only, it plays one', ['spice-1', 'spice-10'].includes(getBot('serpent-hoarder').chooseAction(view(gh2, 1), { s: 1 }).card));
+  check('serpent-hoarder: keeps its 1 where Medium leads it', pick('serpent-hoarder', gh, 0) === 'spice-5' && med(gh, 0) === 'spice-1');
+  check('serpent-hoarder: with serpent cards only, it plays one', ['spice-1', 'spice-10'].includes(pick('serpent-hoarder', facing('spice-9', ['spice-1', 'spice-10', 'amber-2']), 1)));
 }
 
 // ---------- 7. imports: the bots see views, never the game ----------
@@ -458,7 +334,6 @@ const info = (s) => console.log(`  info: ${s}`);
   const a = searchAction(v, { s: 3 }, { samples: 8 });
   const b = searchAction(v, { s: 3 }, { samples: 8 });
   check('hard: a search is reproducible from its rng, and scores one entry per legal action', sameAction(a.action, b.action) && a.scores.length === legalActionsFromView(v).length && same(a.scores, b.scores));
-  check('hard: at a mooring it chooses an island (8 candidates searched)', a.action.type === 'moor' && a.scores.length === 8 && a.worlds === 8);
   const single = position({ players: 3, hands: [['spice-5'], ['spice-3'], ['spice-2']], leader: 0 });
   check('hard: a single legal action is returned at once', searchAction(viewFor(single, 0), { s: 1 }).scores.length === 1);
 
@@ -476,32 +351,42 @@ const info = (s) => console.log(`  info: ${s}`);
   check('hard timeout: the bot object takes the caller\'s clock as ctx.expired', sameAction(getBot('hard').chooseAction(mv, { s: 1 }, { expired: () => true }), getBot('medium').chooseAction(mv, null)));
   check('hard timeout: the budget constant is a sane number of milliseconds', HARD_TIME_BUDGET_MS >= 500 && HARD_TIME_BUDGET_MS <= 5000);
 
-  // TRADE=optional: a discard does not show an empty island cargo (engine shownVoids, R9.9 / R13.3), so no world Hard samples may rule out a cargo a seat really holds.
-  let rawWrong = 0; let sampWrong = 0; let looked = 0; let worldsBad = 0;
+  // Hard steers: with every card known, the last-but-one trick decides trumps for the last. Seat 1 is void in
+  // Spice; both its discards lose the trick, but only the Amber 1 sails the ship to Spice's neighbour, where its
+  // last card, a Pearls 2, is a trump and wins.
+  {
+    const st = position({ players: 2, hands: [['spice-9', 'silk-9'], ['amber-1', 'pearls-2']], ring: ['spice', 'pearls', 'amber', 'silk', 'spice', 'pearls', 'amber', 'silk'], leader: 0 });
+    st.manualSeats = [0, 1];
+    applyAction(st, { type: 'play', card: 'spice-9' });
+    const known = viewFor(st, 1);
+    const r = searchAction(known, { s: 1 }, { samples: 40, prior: 0 });
+    const at = (c) => r.scores[legalActionsFromView(known).findIndex((a) => a.card === c)];
+    check('hard: it plans for the next trumps (the Amber 1 sails the ship to Pearls, making its Pearls 2 a trump)', r.action.card === 'amber-1' && at('amber-1') > at('pearls-2') + 0.5, JSON.stringify(r.scores));
+  }
+  // No world Hard samples may rule out a card a seat really holds.
+  let wrong = 0; let looked = 0; let worldsBad = 0;
   for (let i = 0; i < (FULL ? 60 : 24); i++) {
     const n = 3 + (i % 3);
-    const state = createGame({ seed: deriveSeed('opt', i), players: n, rules: { TRADE: 'optional' } });
-    const rngs = Array.from({ length: n }, (_, s) => makeRng(deriveSeed('opt-bot', i, s)));
+    const state = createGame({ seed: deriveSeed('voids', i), players: n });
+    const rngs = Array.from({ length: n }, (_, s) => makeRng(deriveSeed('voids-bot', i, s)));
     let decisions = 0;
     while (state.toAct !== null) {
       const seat = state.toAct;
       const view = viewFor(state, seat);
-      if (state.phase === 'play' && decisions++ % 5 === 0) {
-        const raw = shownVoids(view);
-        const samp = shownVoids(samplingView(view));
+      if (decisions++ % 5 === 0) {
+        const voids = shownVoids(samplingView(view));
+        const w = determinise(samplingView(view), makeRng(`w${i}${decisions}`));
         for (let o = 0; o < n; o++) {
           if (o === seat) continue;
           looked++;
-          if (raw[o].some((c) => state.hands[o].some((x) => x.startsWith(`${c}-`)))) rawWrong++;
-          if (samp[o].some((c) => state.hands[o].some((x) => x.startsWith(`${c}-`)))) sampWrong++;
+          if (voids[o].some((c) => state.hands[o].some((x) => x.startsWith(`${c}-`)))) wrong++;
+          if (w.hands[o].length !== state.hands[o].length || voids[o].some((c) => w.hands[o].some((x) => x.startsWith(`${c}-`)))) worldsBad++;
         }
-        const w = determinise(samplingView(view), makeRng(`w${i}${decisions}`));
-        for (let o = 0; o < n; o++) if (o !== seat && w.hands[o].length !== state.hands[o].length) worldsBad++;
       }
       applyAction(state, getBot('easy').chooseAction(view, rngs[seat]), { silent: true });
     }
   }
-  check('hard sampling (trade=optional): neither the engine voids nor the sampling view ever rule out a card a seat really holds', rawWrong === 0 && sampWrong === 0 && worldsBad === 0, `${sampWrong} wrong voids, ${worldsBad} bad worlds in ${looked} seat checks`);
+  check('hard sampling: shown voids never rule out a card a seat really holds, and every sampled world honours them', wrong === 0 && worldsBad === 0 && looked > 500, `${wrong} wrong voids, ${worldsBad} bad worlds in ${looked} seat checks`);
 
   // Time per decision at 5 players with the real budget.
   const t5 = hardTiming(5, FULL ? 8 : 3);

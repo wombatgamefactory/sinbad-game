@@ -1,4 +1,4 @@
-// state.js - createGame / startGame, starting a voyage (ring, deal, mooring order), and cloneState.
+// state.js - createGame / startGame, starting a voyage (ring, ship, deal), and cloneState.
 //
 // SERIALISABILITY IS LOAD-BEARING: every state survives JSON.parse(JSON.stringify(state))
 // unchanged. Plain JSON only, null never undefined, no functions or class instances.
@@ -10,13 +10,13 @@
 // The state shape (each field is described where it is created, in startGame below):
 //   kind 'game', schema, seed, n, rules, params, rulesCode, rng, deals, manualSeats,
 //   firstDealer, dealer, handNo, handSize,
-//   phase 'moor' | 'play' | 'voyageEnd' | 'over', toAct, leader,
-//   ring, islandFaces, ships, startIslands, mooringOrder,
+//   phase 'play' | 'voyageEnd' | 'over', toAct, leader,
+//   ring, islandFaces, ship (the trump cargo is ring[ship]),
 //   hands, setAside, serpentRows, wonPiles, tricksWon, serpentsTaken, voyageStats,
 //   trickNo, trick, tricks, handLog, totals, measures, result.
 //
 // 'voyageEnd' is a transient phase (R8.4): it is set while a voyage is reckoned inside applyAction.
-// A state returned by applyAction is never in 'voyageEnd': it is the next voyage's 'moor', or 'over'.
+// A state returned by applyAction is never in 'voyageEnd': it is the next voyage's 'play', or 'over'.
 
 import { SUITS, CONSTANTS, resolveVariants, rulesCode, deriveParams } from './rules.js';
 import { makeRng, rngInt, shuffle } from './rng.js';
@@ -31,32 +31,27 @@ export function emptyMeasures(n) {
     tricks: 0, // completed tricks
     leaderWins: 0, // tricks won by their leader
     cleanTricks: 0, // tricks with no serpent in them (D10 pos%)
-    trades: 0, // trade cards played (R4.3 rung 2)
-    tradesWon: 0, // tricks won by a trade card
-    tradeSerpentWins: 0, // ... that held at least one serpent
-    noDuckTrades: 0, // trades where every legal trade card beat the best so far (D10 noduck%)
-    tradeTens: 0, // trades of a 10 (D10 t10, the loose count)
-    forcedTens: 0, // trades of a 10 that was the only card of the island's cargo in hand (R5.6, strict)
-    discards: 0, // discards (R4.3 rung 3)
-    sails: 0, // ship moves
-    ties: 0, // tricks with more than one counting card on the best number (D10 ties%)
-    parked: 0, // player-voyages with no sail (R7.17 "never sailed")
+    trumpsPlayed: 0, // trumps played by a player who could not follow (R4.3)
+    trumpWins: 0, // tricks won by such a trump
+    discards: 0, // cards that neither followed nor were trumps (R4.3)
+    sails: 0, // tricks after which the ship sailed (it sails once a trick, however far)
+    islandsSailed: 0, // islands sailed in all (= serpents played)
+    trumpChanges: 0, // sails that changed the trump cargo
     tricksWon: filled(n, () => 0), // over the game, by seat
     serpentsTaken: filled(n, () => 0),
-    tradesBySeat: filled(n, () => 0),
-    sailsBySeat: filled(n, () => 0),
+    trumpsBySeat: filled(n, () => 0),
   };
 }
 
-/** Per-voyage counters by seat (R5.6), reset at each deal. */
+/** Per-voyage counters (R5.6), reset at each deal: by seat, then the ship's. */
 export function emptyVoyageStats(n) {
   return {
-    trades: filled(n, () => 0),
-    tradesWon: filled(n, () => 0),
-    forcedTens: filled(n, () => 0),
+    trumpsPlayed: filled(n, () => 0),
+    trumpWins: filled(n, () => 0),
     discards: filled(n, () => 0),
-    sails: filled(n, () => 0),
-    ties: 0,
+    sails: 0,
+    islandsSailed: 0,
+    trumpChanges: 0,
   };
 }
 
@@ -90,25 +85,23 @@ function fixedRing(list) {
   return { ring: faces.map(islandFaceCargo), faces };
 }
 
-/**
- * R3.5 / R13.1 the mooring order of voyage `state.handNo`: clockwise from the dealer's left; under
- * MOOR=score, highest running total first, equal totals clockwise from the dealer's left (so voyage 1
- * equals the standard order).
- */
-export function mooringOrderFor(state) {
-  const n = state.n;
-  const clockwise = filled(n, (_, k) => (state.dealer + 1 + k) % n);
-  if (state.rules.MOOR !== 'score') return clockwise;
-  return clockwise
-    .map((s, k) => ({ s, k }))
-    .sort((a, b) => state.totals[b.s] - state.totals[a.s] || a.k - b.k)
-    .map((x) => x.s);
+/** True if two islands of one cargo sit next to each other in the ring (island 8 is next to island 1). */
+export function hasTwins(ring) {
+  return ring.some((c, i) => ring[(i + 1) % ring.length] === c);
+}
+
+/** R3.1 / R13.1 a shuffled ring; under TWINS=apart it is shuffled again until no matching islands are neighbours. */
+function layRing(state) {
+  for (;;) {
+    const faces = shuffle(state.rng, allIslandFaces());
+    if (state.rules.TWINS !== 'apart' || !hasTwins(faces.map(islandFaceCargo))) return faces;
+  }
 }
 
 /**
  * Starts voyage `state.handNo` (R2.3, R2.5, R2.6, R3, R8.3): sets the dealer and the first leader,
- * lays a fresh ring, gathers and shuffles all 40 cards, deals, sets the rest aside unseen, takes every
- * ship off the ring and opens the mooring phase. Scores carry over. Pushes events when `events` is an array.
+ * lays a fresh ring with the ship on its first island, gathers and shuffles all 40 cards, deals and
+ * sets the rest aside unseen. The dealer's left leads. Scores carry over. Pushes events when `events` is an array.
  */
 export function dealHand(state, events) {
   const { n, params } = state;
@@ -120,12 +113,13 @@ export function dealHand(state, events) {
   const fixed = state.deals && state.deals[h] ? state.deals[h] : null;
   if (fixed) checkDeal(fixed, state);
 
-  // R3.1 lay the ring: the 8 islands shuffled, in any order (twins may sit together).
+  // R3.1 lay the ring: the 8 islands shuffled, in any order (matching islands may be neighbours).
   let ringFaces;
   if (fixed && fixed.ring) ringFaces = fixedRing(fixed.ring).faces;
-  else ringFaces = shuffle(state.rng, allIslandFaces());
+  else ringFaces = layRing(state);
   state.islandFaces = ringFaces;
   state.ring = ringFaces.map(islandFaceCargo);
+  state.ship = 0; // R3.5 the ship starts on the first island laid: its cargo is trumps
 
   // R3.2 / R3.3 deal by player count; the rest are set aside unseen.
   let packets;
@@ -144,8 +138,6 @@ export function dealHand(state, events) {
   state.hands = packets.map((p) => sortCards(p));
 
   // R2.6 everything resets each voyage.
-  state.ships = filled(n, () => null);
-  state.startIslands = filled(n, () => null);
   state.serpentRows = filled(n, () => []);
   state.wonPiles = filled(n, () => []);
   state.tricksWon = filled(n, () => 0);
@@ -156,21 +148,19 @@ export function dealHand(state, events) {
   state.trickNo = 0;
   state.handSize = k;
 
-  // R3.5, R3.6 mooring: one decision per seat in mooring order.
-  state.mooringOrder = mooringOrderFor(state);
-  state.phase = 'moor';
-  state.toAct = state.mooringOrder[0];
+  state.phase = 'play';
+  state.toAct = state.leader;
   if (events) {
     events.push({
       type: 'voyage-started', handNo: h, voyage: h + 1, handsPerGame: params.handsPerGame, dealer: state.dealer, leader: state.leader,
-      handSize: k, setAsideCount: state.setAside.length, mooringOrder: [...state.mooringOrder],
+      handSize: k, setAsideCount: state.setAside.length,
     });
-    events.push({ type: 'ring-laid', handNo: h, ring: [...state.ring], islandFaces: [...state.islandFaces] });
+    events.push({ type: 'ring-laid', handNo: h, ring: [...state.ring], islandFaces: [...state.islandFaces], ship: state.ship, trumps: state.ring[state.ship] });
   }
 }
 
 /**
- * A new game, its first voyage started (phase 'moor'), plus the events of the start.
+ * A new game, its first voyage started, plus the events of the start.
  * @param {object} opts
  * @param {number|string} opts.seed       drives the first dealer (if random) and every shuffle
  * @param {number} opts.players           2 to 5
@@ -199,7 +189,7 @@ export function startGame(opts = {}) {
 
   const state = {
     kind: 'game',
-    schema: 1,
+    schema: 2,
     seed: String(seed),
     n,
     rules, // resolved Playtest switches (VARIANTS)
@@ -212,21 +202,19 @@ export function startGame(opts = {}) {
     dealer: dealer0, // dealer of the current voyage
     handNo: 0, // current voyage index, 0-based (= voyages finished)
     handSize: 0, // cards dealt to each player this voyage
-    phase: 'moor', // 'moor' | 'play' | 'voyageEnd' (transient) | 'over'
+    phase: 'play', // 'play' | 'voyageEnd' (transient) | 'over'
     toAct: null, // seat whose decision it is, or null
     leader: null, // leader of the current (or next) trick
     ring: [], // R3.1 the 8 islands clockwise: cargo id per island index 0..7 (public)
     islandFaces: [], // art per island index: 'island-<cargo>-<a|b>' (cosmetic)
-    ships: filled(n, () => null), // island index per seat, null until moored (public)
-    startIslands: filled(n, () => null), // where each ship moored this voyage
-    mooringOrder: [], // seats in the order they moor this voyage (R3.5, R13.1)
+    ship: 0, // island index of Sinbad's ship; ring[ship] is the trump cargo (public)
     hands: filled(n, () => []), // HIDDEN: each seat's cards, sorted
     setAside: [], // HIDDEN from everyone: the cards not dealt (R3.3), sorted
     serpentRows: filled(n, () => []), // PUBLIC: face-up serpent cards won this voyage, in the order taken (R4.9)
     wonPiles: filled(n, () => []), // face-down won cards this voyage (contents hidden in the view; counts public)
     tricksWon: filled(n, () => 0), // tricks won this voyage (R5.4)
     serpentsTaken: filled(n, () => 0), // serpents on each seat's face-up cards this voyage
-    voyageStats: emptyVoyageStats(n), // per-voyage counters by seat (R5.6)
+    voyageStats: emptyVoyageStats(n), // per-voyage counters (R5.6)
     trickNo: 0, // completed tricks this voyage
     trick: null, // the trick being played (see actions.js)
     tricks: [], // completed tricks this voyage

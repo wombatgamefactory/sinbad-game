@@ -9,8 +9,8 @@
 //
 // Levels: 'easy' (random.js), 'medium' (medium.js, the Python heuristic ported decision for decision),
 // 'hard' (hard.js, determinised Monte Carlo with Medium rollouts) and the simulator-only archetypes
-// (archetypes.js, offered: false: always-duck, win-trades, random-moor, serpent-hoarder, naive, plus the plain
-// high / low; import them with getBot(id) or list them with botLevels()).
+// (archetypes.js, offered: false: always-duck, serpent-hoarder, naive, plus the plain high / low;
+// import them with getBot(id) or list them with botLevels()).
 //
 // chooseAction(view, rng, ctx?): `ctx` is optional. Hard reads ctx.expired (a function the CALLER supplies,
 // because a bot never reads a clock) to stop early; see hard.js and getFallbackBot below.

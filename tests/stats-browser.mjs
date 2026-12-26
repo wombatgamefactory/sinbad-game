@@ -5,8 +5,8 @@
 // bug-report download are checked.
 // Needs Playwright (see tests/browser-lib.mjs); prints SKIPPED without it (exit 0), or exits 1
 // with --require. Run: node tests/stats-browser.mjs [--require]
-// Sinbad's own stored fields (trades, sails, serpents, final-voyage points) and the three new analytics
-// parameters (trades, sails, forced_tens) are checked in the first block and the analytics checks.
+// Sinbad's own stored fields (trumps, sails, serpents, final-voyage points) and its analytics parameter
+// (sails) are checked in the first block and the analytics checks.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -68,17 +68,15 @@ async function playSome(page, count) {
   let played = 0;
   for (let guard = 0; guard < 600 && played < count; guard++) {
     if (await page.locator('#continue').count()) { await tryClick(page.locator('#continue')); continue; }
-    const moor = page.locator('.ring button.isle.is-pickable');
-    if (await moor.count()) { await tryClick(moor.first()); continue; }
     const legal = page.locator('.hand .card.is-legal');
     if (await legal.count()) { if (await tryClick(legal.first())) { played++; await page.waitForTimeout(60); } } else await page.waitForTimeout(40);
   }
   return played;
 }
 
-const TRUMP = VARIANTS.find((v) => v.name === 'TIE'); // the switch this suite flips 
-const TRUMP_ON = TRUMP.values.find((x) => x !== TRUMP.default);
-const CODE2 = `${TRUMP.code}-${TRUMP_ON}`;
+const SWITCH = VARIANTS.find((v) => v.name === 'TWINS'); // the switch this suite flips 
+const SWITCH_ON = SWITCH.values.find((x) => x !== SWITCH.default);
+const CODE2 = `${SWITCH.code}-${SWITCH_ON}`;
 
 // ---------- empty state, then two games (one under a variant) ----------
 {
@@ -96,7 +94,7 @@ const CODE2 = `${TRUMP.code}-${TRUMP_ON}`;
   check('end screen: a Stats button is among the end buttons', (await page.locator('#end-buttons [data-action=open-stats]').count()) === 1);
   await page.click('.end [data-action=new]');
   await page.waitForSelector('#setup-form');
-  await start(page, { players: 3, rules: { [TRUMP.name]: TRUMP_ON }, reload: false });
+  await start(page, { players: 3, rules: { [SWITCH.name]: SWITCH_ON }, reload: false });
   await finish(page);
   await openStats(page, '.end');
   const lead = await page.textContent('.dialog .st__lead');
@@ -104,7 +102,7 @@ const CODE2 = `${TRUMP.code}-${TRUMP_ON}`;
   const codes = await page.$$eval('.st__table tbody th', (ths) => ths.map((t) => t.textContent.trim()));
   check('stats: both rules_codes listed in the by-rules table', codes.includes('Standard rules') && codes.includes(CODE2), codes.join(' | '));
   const sections = await page.$$eval('.st h3', (hs) => hs.map((h) => h.textContent));
-  check('stats: all sections present', ['Win rate by seat type', 'Win rate by seat position', 'Scores by player count', 'Trades and serpents', 'Ties and the tiebreak', 'By rules'].every((s) => sections.includes(s)), sections.join(' | '));
+  check('stats: all sections present', ['Win rate by seat type', 'Win rate by seat position', 'Scores by player count', 'Trumps and serpents', 'Ties and the tiebreak', 'By rules'].every((s) => sections.includes(s)), sections.join(' | '));
   check('stats: scores by player count has 3 and 4 players', (await page.textContent('.dialog')).includes('3 players') && (await page.textContent('.dialog')).includes('4 players'));
   check('stats: small sample flagged', (await page.locator('.st__small').count()) > 0);
   await page.selectOption('[data-action=stats-filter]', CODE2);
@@ -113,14 +111,14 @@ const CODE2 = `${TRUMP.code}-${TRUMP_ON}`;
   check('stats: filter back to all', /^\s*2\s+games played/.test(await page.textContent('.dialog .st__lead')));
 
   const stored = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).games, STORE);
-  check('store: two records, one std and one with the variant', stored.length === 2 && stored[0].rules_code === 'std' && stored[1].rules_code === CODE2 && stored[1].rules[TRUMP.name] === TRUMP_ON && stored[1].players === 3 && stored[0].players === 4);
-  check('store: records carry the voyage breakdown and trick counts', stored.every((g) => g.hand_log.length === g.hands && g.hands === ({ 2: 4, 3: 3, 4: 4, 5: 5 })[g.players] && Number.isInteger(g.tricks) && Number.isInteger(g.trades) && Number.isInteger(g.sails) && Number.isInteger(g.serpents) && g.final_voyage.length === g.players));
+  check('store: two records, one std and one with the variant', stored.length === 2 && stored[0].rules_code === 'std' && stored[1].rules_code === CODE2 && stored[1].rules[SWITCH.name] === SWITCH_ON && stored[1].players === 3 && stored[0].players === 4);
+  check('store: records carry the voyage breakdown and trick counts', stored.every((g) => g.hand_log.length === g.hands && g.hands === ({ 2: 4, 3: 3, 4: 4, 5: 5 })[g.players] && Number.isInteger(g.tricks) && Number.isInteger(g.trumps_played) && Number.isInteger(g.sails) && g.edition === 'one-ship' && Number.isInteger(g.serpents) && g.final_voyage.length === g.players));
 
-  check('store: trades won never exceed trades, serpents add up, final-voyage points match the ranking', stored.every((g) => g.trades_won <= g.trades && g.serpents === g.hand_log.reduce((a, h) => a + h.serpents_taken.reduce((x, y) => x + y, 0), 0) && g.ranking.every((r) => r.last === g.final_voyage[r.seat]) && g.hand_log.every((h) => h.sails.length === g.players && h.start_island.length === g.players)));
+  check('store: trumps that won never exceed trumps played, serpents add up, final-voyage points match the ranking', stored.every((g) => g.trump_wins <= g.trumps_played && g.serpents === g.hand_log.reduce((a, h) => a + h.serpents_taken.reduce((x, y) => x + y, 0), 0) && g.ranking.every((r) => r.last === g.final_voyage[r.seat]) && g.hand_log.every((h) => Number.isInteger(h.sails) && h.trumps_played.length === g.players)));
   const statsText = await page.textContent('.dialog .st');
-  check('stats: Trades and serpents section lists the measures', ['Trades that won the trick', 'Forced 10s', 'Serpents taken', 'Sails'].every((w) => statsText.includes(w)));
+  check('stats: Trumps and serpents section lists the measures', ['Trumps played in', 'Times Sinbad sailed', 'Times trumps changed', 'Serpents taken'].every((w) => statsText.includes(w)));
   check('stats: tiebreak wording is final voyage then shared', /most points in the final voyage/.test(statsText));
-  check('stats: no rule words from other games on screen', !/summit|\bmob\b|sheep|chase|descent|climb|brumby|trooper|trump|compare variants/i.test(statsText));
+  check('stats: no rule words from other games on screen', !/summit|\bmob\b|sheep|chase|descent|climb|brumby|trooper|trades?\b|moor|compare variants/i.test(statsText));
 
   // exports
   const [csvDl] = await Promise.all([page.waitForEvent('download'), page.click('[data-action=export-csv]')]);
@@ -128,7 +126,7 @@ const CODE2 = `${TRUMP.code}-${TRUMP_ON}`;
   const csvText = fs.readFileSync(await csvDl.path(), 'utf8');
   const csv = csvText.trim().split('\n');
   check('export: csv has a header and one row per game, LF only', csv.length === 3 && csv[0].startsWith('date,id,seed,players,rules_code') && !csvText.includes('\r'), String(csv.length));
-  check('export: csv has the Sinbad columns', ['trades', 'trades_won', 'forced_tens', 'sails', 'serpents', 'final_voyage_points'].every((c) => csv[0].split(',').includes(c)));
+  check('export: csv has the Sinbad columns', ['trumps_played', 'trump_wins', 'trump_changes', 'sails', 'serpents', 'final_voyage_points'].every((c) => csv[0].split(',').includes(c)));
   check('export: csv rows carry the rules codes', csv[1].includes(',std,') && csv[2].includes(`,${CODE2},`));
   const [jsonDl] = await Promise.all([page.waitForEvent('download'), page.click('[data-action=export-json]')]);
   const json = JSON.parse(fs.readFileSync(await jsonDl.path(), 'utf8'));
@@ -139,7 +137,7 @@ const CODE2 = `${TRUMP.code}-${TRUMP_ON}`;
   await page.click('.end [data-action=new]');
   await page.waitForSelector('#setup-form');
   await page.evaluate(() => { document.getElementById('rules-panel').open = true; });
-  await page.selectOption(`select[name="rule-${TRUMP.name}"]`, TRUMP_ON);
+  await page.selectOption(`select[name="rule-${SWITCH.name}"]`, SWITCH_ON);
   await page.click('[data-action=reset-rules]');
   await page.click('.landing [data-action=open-rules]');
   await page.keyboard.press('Escape');
@@ -156,8 +154,7 @@ const CODE2 = `${TRUMP.code}-${TRUMP_ON}`;
   check('analytics: game_end carries the result summary, rules_code and counts', ge.length === 2 && ge[0].rules_code === 'std' && ge[1].rules_code === CODE2 && ge[0].player_count === 4 && ge[0].hands === 4 && ge[1].hands === 3
     && ge.every((g) => g.game_name === GAME_SLUG && Number.isInteger(g.winning_score) && Number.isInteger(g.winning_margin) && /^(easy|shared)$/.test(g.winner_seat_type) && /^(yes|no)$/.test(g.tiebreak_used) && g.human_players === 0 && g.human_rank === undefined && g.bot_levels.startsWith('easy')), JSON.stringify(ge));
   const he = calls.filter((c) => c[1] === 'hand_end').map((c) => c[2]);
-  check('analytics: hand_end carries the voyage trades, sails and forced 10s; game_end the game totals', he.length === 7 && he.every((h) => Number.isInteger(h.trades) && Number.isInteger(h.sails) && Number.isInteger(h.forced_tens))
-    && ge[0].trades === stored[0].trades && ge[0].sails === stored[0].sails && ge[0].forced_tens === stored[0].forced_tens && ge[1].trades === stored[1].trades, JSON.stringify(ge));
+  check('analytics: hand_end carries the voyage\'s sails; game_end the game\'s', he.length === 7 && he.every((h) => Number.isInteger(h.sails)) && ge.every((g, i) => g.sails === stored[i].sails) && !JSON.stringify(calls).match(/trades|forced_tens/), JSON.stringify(ge));
   check('analytics: game_end matches the stored record', ge[0].winning_score === stored[0].winning_score && ge[0].winning_margin === stored[0].margin && ge[1].winning_score === stored[1].winning_score && ge[0].tricks === stored[0].tricks);
   const ve = calls.filter((c) => c[1] === 'variant_changed').map((c) => c[2]);
   check('analytics: variant_changed for the switch and for the reset', ve.length >= 2 && ve.some((v) => v.rules_code === CODE2) && ve[ve.length - 1].rules_code === 'std' && ve.every((v) => Object.keys(v).sort().join() === 'game_name,player_count,rules_code'), JSON.stringify(ve));

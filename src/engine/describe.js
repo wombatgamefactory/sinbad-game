@@ -33,11 +33,10 @@ export function islandName(index, ring) {
 
 const signed = (x) => (x > 0 ? `+${x}` : `${x}`);
 
-export function describeAction(action, ring) {
+export function describeAction(action) {
   if (!action) return '';
   switch (action.type) {
     case 'play': return `Play ${cardName(action.card)}`;
-    case 'moor': return `Moor at ${islandName(action.island, ring)}`;
     default: return JSON.stringify(action);
   }
 }
@@ -59,37 +58,28 @@ export function describeEvent(ev, names) {
       return `Voyage ${ev.voyage} of ${ev.handsPerGame}: ${d} ${verb(d, 'deals')} ${ev.handSize} cards each.${aside} ${l} ${verb(l, 'leads')} the first trick.`;
     }
     case 'ring-laid':
-      return `A fresh ring of islands: ${ev.ring.map((c, i) => `${i + 1} ${SUIT_NAMES[c]}`).join(', ')}.`;
-    case 'ship-moored': {
-      const s = who(ev.seat);
-      const shared = ev.sharedWith && ev.sharedWith.length ? `, beside ${ev.sharedWith.map(who).join(' and ')}` : '';
-      return `${s} ${verb(s, 'moors')} at island ${ev.island + 1} (${SUIT_NAMES[ev.cargo]})${shared}.`;
-    }
-    case 'ships-moored':
-      return null;
+      return `A fresh ring of islands: ${ev.ring.map((c, i) => `${i + 1} ${SUIT_NAMES[c]}`).join(', ')}. Sinbad starts at ${islandName(ev.ship, ev.ring)}: ${SUIT_NAMES[ev.trumps]} is trumps.`;
     case 'card-played': {
       const s = who(ev.seat);
       const c = cardName(ev.card);
       if (ev.mode === 'lead') return `${s} ${verb(s, 'leads')} ${c}.`;
       if (ev.mode === 'follow') return `${s} ${verb(s, 'follows')} with ${c}.`;
-      if (ev.mode === 'trade') return `${s} ${verb(s, 'has')} no ${SUIT_NAMES[ev.ledSuit]} and ${verb(s, 'trades')} ${c} sideways: it counts as ${SUIT_NAMES[ev.countsAs]}.`;
-      return `${s} ${verb(s, 'has')} no ${SUIT_NAMES[ev.ledSuit]} and no ${SUIT_NAMES[ev.islandCargo]} and ${verb(s, 'discards')} ${c}: it cannot win.`;
+      if (ev.mode === 'trump') return `${s} ${verb(s, 'has')} no ${SUIT_NAMES[ev.ledSuit]} and ${verb(s, 'trumps')} with ${c}.`;
+      return `${s} ${verb(s, 'has')} no ${SUIT_NAMES[ev.ledSuit]} and ${verb(s, 'discards')} ${c}: it cannot win.`;
     }
     case 'trick-won': {
       const s = who(ev.winner);
-      const how = ev.mode === 'trade' ? ' (a trade)' : '';
-      const tie = ev.tie ? (ev.tieBrokenBy === 'real' ? ', a tie: the real card beats the trade' : ', a tie: the first played wins') : '';
+      const how = ev.mode === 'trump' ? ' (a trump)' : '';
       const serp = ev.serpents ? ` and ${plural(ev.serpents, 'serpent', 'serpents')}` : '';
-      return `${s} ${verb(s, 'wins')} trick ${ev.trickNo} with ${cardName(ev.card)}${how}${tie}: 1 trick${serp}.`;
+      return `${s} ${verb(s, 'wins')} trick ${ev.trickNo} with ${cardName(ev.card)}${how}: 1 trick${serp}.`;
     }
     case 'serpent-taken': {
       const s = who(ev.seat);
       return `${s} ${verb(s, 'takes')} ${plural(ev.serpents, 'serpent', 'serpents')} face up (${ev.cards.map(cardName).join(', ')}); ${plural(ev.totalSerpents, 'serpent', 'serpents')} this voyage.`;
     }
     case 'sailed': {
-      const s = who(ev.seat);
-      const on = ev.cause === 'serpent' ? ' on, serpents aboard,' : '';
-      return `${s} ${verb(s, 'sails')}${on} from island ${ev.from + 1} (${SUIT_NAMES[ev.fromCargo]}) to island ${ev.to + 1} (${SUIT_NAMES[ev.toCargo]}).`;
+      const how = ev.toCargo === ev.fromCargo ? `${SUIT_NAMES[ev.toCargo]} is still trumps` : `${SUIT_NAMES[ev.toCargo]} is trumps now`;
+      return `Sinbad sails ${plural(ev.islands, 'island', 'islands')}, from island ${ev.from + 1} (${SUIT_NAMES[ev.fromCargo]}) to island ${ev.to + 1} (${SUIT_NAMES[ev.toCargo]}): ${how}.`;
     }
     case 'voyage-ended': {
       const parts = ev.lines.map((l, s) => `${who(s)} ${signed(l.trickScore)} tricks ${signed(l.serpentScore)} serpents = ${l.score}`);

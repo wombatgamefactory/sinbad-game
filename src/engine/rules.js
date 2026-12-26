@@ -3,15 +3,15 @@
 //
 // The Voyages of Sinbad (the numbered rules R1 - R15).
 // 40 cargo cards: four cargoes x 1-10. Serpents on every 1 (one) and every 10 (two). A ring of 8
-// islands (two per cargo); each player's ship stands on one. Follow the led cargo; else trade a card
-// of your island's cargo (it counts as led and can win); else discard (cannot win). Every non-follow, and
-// every serpent card played (a 1 or a 10, leads included), sails its ship one island clockwise after the
-// trick, at most one island per player per trick. +1 per trick, -1 per serpent taken.
+// islands (two per cargo) and ONE ship, Sinbad's: the cargo of his island is trumps. Follow the led
+// cargo if you can; if not, play anything. The highest trump wins, else the highest card of the led
+// cargo. After the trick the ship sails clockwise one island for every serpent in the trick.
+// +1 per trick, -1 per serpent taken.
 //
 // Vocabulary in code: a "suit" is a CARGO (SUITS = CARGOES), a "hand" in the shared plumbing
 // (state.handNo, state.handLog, params.handsPerGame) is a VOYAGE. Events use voyage names.
 //
-// Every playtest switch (the five Playtest switches) is a row of VARIANTS. A game stores its
+// Every playtest switch (the Playtest switches) is a row of VARIANTS. A game stores its
 // resolved switch values at `state.rules` (plain JSON) and the numbers they imply at
 // `state.params`, both fixed at createGame. Logic reads `state.rules` / `state.params`, never these
 // tables.
@@ -56,8 +56,8 @@ export const CONSTANTS = {
   SERPENT_POINTS: -1,
   /** R1.4 islands per cargo in the ring (8 islands). */
   ISLANDS_PER_CARGO: 2,
-  /** R4.10 islands a ship sails when it sails (a non-follow or a serpent card, at most once a trick). */
-  SAIL_STEP: 1,
+  /** R4.10 islands the ship sails for each serpent in the trick. */
+  ISLANDS_PER_SERPENT: 1,
 };
 
 /**
@@ -76,30 +76,22 @@ export const CONSTANTS = {
  */
 
 /**
- * The Playtest rules (the five Playtest switches). The panel on the setup page, the stats
+ * The Playtest rules (the Playtest switches). The panel on the setup page, the stats
  * filter, the CSV columns and rules_code are all generated from this table. Order is the fixed
- * rules code order: moor, tie, trade, voyages, scoring.
+ * rules code order: twins, voyages, scoring.
  * @type {VariantDef[]}
  */
 export const VARIANTS = [
-  { id: 'V1', name: 'MOOR', code: 'moor', values: ['clockwise', 'score'], implemented: ['clockwise', 'score'],
-    default: 'clockwise', rule: 'R3.5, R13.1', label: 'Mooring order',
-    valueLabels: { clockwise: 'Clockwise from the dealer\'s left', score: 'Leader first, last place last' },
-    description: 'Score order: the player with the highest total moors first and the player in last place moors last (equal totals clockwise from the dealer\'s left). The dealer\'s left still leads.' },
-  { id: 'V2', name: 'TIE', code: 'tie', values: ['first', 'real'], implemented: ['first', 'real'],
-    default: 'first', rule: 'R4.8, R13.2', label: 'Tie rule',
-    valueLabels: { first: 'First played wins', real: 'A real card beats a trade' },
-    description: 'Real: on a tie, a card of the led cargo beats a trade card of the same number; two tied trades still go to the first played.' },
-  { id: 'V3', name: 'TRADE', code: 'trade', values: ['mandatory', 'optional'], implemented: ['mandatory', 'optional'],
-    default: 'mandatory', rule: 'R4.3, R13.3', label: 'Trade',
-    valueLabels: { mandatory: 'Mandatory', optional: 'Optional' },
-    description: 'Optional: void in the led cargo, you may play any card; a card of your island\'s cargo is still a trade (counts as led), any other card is a discard.' },
-  { id: 'V4', name: 'VOYAGES', code: 'voyages', values: ['players', 'four'], implemented: ['players', 'four'],
-    default: 'players', rule: 'R2.1, R13.4', label: 'Voyages',
+  { id: 'V1', name: 'TWINS', code: 'twins', values: ['any', 'apart'], implemented: ['any', 'apart'],
+    default: 'any', rule: 'R3.1, R13.1', label: 'Matching islands',
+    valueLabels: { any: 'May be neighbours', apart: 'Never neighbours' },
+    description: 'Apart: the ring is laid so that two islands of one cargo are never next to each other, so every sail of one island changes the trump cargo.' },
+  { id: 'V2', name: 'VOYAGES', code: 'voyages', values: ['players', 'four'], implemented: ['players', 'four'],
+    default: 'players', rule: 'R2.1, R13.2', label: 'Voyages',
     valueLabels: { players: 'One per player (4 at 2 players)', four: 'Four at every count' },
     description: 'Four: the game lasts four voyages at every player count; the deal still passes left each voyage.' },
-  { id: 'V5', name: 'SCORING', code: 'scoring', values: ['tricks', 'serpents'], implemented: ['tricks', 'serpents'],
-    default: 'tricks', rule: 'R5.2, R13.5', label: 'Scoring',
+  { id: 'V3', name: 'SCORING', code: 'scoring', values: ['tricks', 'serpents'], implemented: ['tricks', 'serpents'],
+    default: 'tricks', rule: 'R5.2, R13.3', label: 'Scoring',
     valueLabels: { tricks: '+1 a trick, -1 a serpent', serpents: 'Serpents only' },
     description: 'Serpents only: a voyage scores -1 for each serpent on your face-up cards and nothing for tricks.' },
 ];
@@ -111,7 +103,7 @@ export const DEFAULT_RULES = Object.fromEntries(VARIANTS.map((v) => [v.name, v.d
  * Merges overrides onto DEFAULT_RULES and validates the result.
  * Numbers are accepted (a switch value 2 -> '2'). Throws on an unknown name, a value that is not
  * allowed, or a value that is not implemented.
- * @param {object} [overrides]  e.g. { TIE: 'real' }
+ * @param {object} [overrides]  e.g. { TWINS: 'apart' }
  * @param {VariantDef[]} [table] for tests only
  * @returns {object} plain JSON rules object, every name present
  */
@@ -141,7 +133,7 @@ export function resolveVariants(overrides = {}, table = VARIANTS) {
 /**
  * The short rules code for stats and analytics (R13): 'std' when every switch is at its
  * default; otherwise the non-default values as `code-value` joined with '+', in table order, e.g.
- * 'moor-score+trade-optional'. The rules list every non-default switch whatever the player count
+ * 'twins-apart+scoring-serpents'. The rules list every non-default switch whatever the player count
  * (VOYAGES=four is listed at 2 and 4 players too, where it changes nothing), so no switch has
  * `onlyFor`; `n` is accepted for the shared interface and ignored unless a row has `onlyFor`.
  * @param {object} rules  a resolved rules object
@@ -161,7 +153,7 @@ export function rulesCode(rules, n) {
  * state.params by createGame, so a running game never sees a later --const change).
  * @returns {{ n:number, handSize:number, handsPerGame:number, deckSize:number, dealt:number,
  *   out:number, setAside:number, islands:number, trickPoints:number, serpentPoints:number,
- *   serpentsByNumber:object, sailStep:number, serpentsInDeck:number }}
+ *   serpentsByNumber:object, islandsPerSerpent:number, serpentsInDeck:number }}
  */
 export function deriveParams(rules, n) {
   if (!Number.isInteger(n) || n < CONSTANTS.MIN_PLAYERS || n > CONSTANTS.MAX_PLAYERS) {
@@ -181,16 +173,16 @@ export function deriveParams(rules, n) {
   return {
     n,
     handSize,
-    handsPerGame: rules.VOYAGES === 'four' ? 4 : CONSTANTS.VOYAGES_BY_COUNT[n], // R2.1, R13.4
+    handsPerGame: rules.VOYAGES === 'four' ? 4 : CONSTANTS.VOYAGES_BY_COUNT[n], // R2.1, R13.2
     deckSize,
     dealt,
     out: deckSize - dealt, // the set-aside count (R3.2): 14 / 1 / 0 / 0
     setAside: deckSize - dealt,
     islands: SUITS.length * CONSTANTS.ISLANDS_PER_CARGO, // 8
-    trickPoints: rules.SCORING === 'serpents' ? 0 : CONSTANTS.TRICK_POINTS, // R5.2, R13.5
+    trickPoints: rules.SCORING === 'serpents' ? 0 : CONSTANTS.TRICK_POINTS, // R5.2, R13.3
     serpentPoints: CONSTANTS.SERPENT_POINTS,
     serpentsByNumber,
     serpentsInDeck,
-    sailStep: CONSTANTS.SAIL_STEP,
+    islandsPerSerpent: CONSTANTS.ISLANDS_PER_SERPENT,
   };
 }

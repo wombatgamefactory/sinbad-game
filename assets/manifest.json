@@ -1,6 +1,6 @@
 {
  "version": 1,
- "total_bytes": 2511796,
+ "total_bytes": 2406510,
  "assets": [
   {
    "id": "avatar-1",
@@ -463,26 +463,6 @@
    "source": "TTS/Sinbad-Cards-TTS.png"
   },
   {
-   "id": "how-to-play-back",
-   "file": "cards/how-to-play-back.webp",
-   "width": 300,
-   "height": 429,
-   "bytes": 32332,
-   "status": "real",
-   "what": "How-to-play card back, the roc",
-   "source": "TTS/Sinbad-Cards-TTS.png"
-  },
-  {
-   "id": "how-to-play-front",
-   "file": "cards/how-to-play-front.webp",
-   "width": 300,
-   "height": 429,
-   "bytes": 28972,
-   "status": "real",
-   "what": "How-to-play card front, Playing a trick (6 steps)",
-   "source": "TTS/Sinbad-Cards-TTS.png"
-  },
-  {
    "id": "favicon-180",
    "file": "favicon-180.png",
    "width": 180,
@@ -713,53 +693,13 @@
    "source": "AI-Art/sinbad-island-spice-b-black-lines-2400-v1.png"
   },
   {
-   "id": "dhow-black",
-   "file": "ships/dhow-black.webp",
-   "width": 256,
-   "height": 215,
-   "bytes": 11274,
-   "status": "real",
-   "what": "Dhow pawn, black (seat colour 2), cream ring and dark edge",
-   "source": "AI-Art/sinbad-token-dhow-silhouette-v1.png (art-scripts/make-dhow-ships-v1.py)"
-  },
-  {
-   "id": "dhow-brown",
-   "file": "ships/dhow-brown.webp",
-   "width": 256,
-   "height": 215,
-   "bytes": 10542,
-   "status": "real",
-   "what": "Dhow pawn, brown (seat colour 5), cream ring and dark edge",
-   "source": "AI-Art/sinbad-token-dhow-silhouette-v1.png (art-scripts/make-dhow-ships-v1.py)"
-  },
-  {
    "id": "dhow-ivory",
    "file": "ships/dhow-ivory.webp",
    "width": 256,
    "height": 215,
    "bytes": 8756,
    "status": "real",
-   "what": "Dhow pawn, ivory (seat colour 1), cream ring and dark edge",
-   "source": "AI-Art/sinbad-token-dhow-silhouette-v1.png (art-scripts/make-dhow-ships-v1.py)"
-  },
-  {
-   "id": "dhow-magenta",
-   "file": "ships/dhow-magenta.webp",
-   "width": 256,
-   "height": 215,
-   "bytes": 11238,
-   "status": "real",
-   "what": "Dhow pawn, magenta (seat colour 4), cream ring and dark edge",
-   "source": "AI-Art/sinbad-token-dhow-silhouette-v1.png (art-scripts/make-dhow-ships-v1.py)"
-  },
-  {
-   "id": "dhow-purple",
-   "file": "ships/dhow-purple.webp",
-   "width": 256,
-   "height": 215,
-   "bytes": 10928,
-   "status": "real",
-   "what": "Dhow pawn, purple (seat colour 3), cream ring and dark edge",
+   "what": "Sinbad's ship: the dhow silhouette, cream with a dark edge",
    "source": "AI-Art/sinbad-token-dhow-silhouette-v1.png (art-scripts/make-dhow-ships-v1.py)"
   },
   {

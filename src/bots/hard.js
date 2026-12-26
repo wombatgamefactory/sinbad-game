@@ -1,16 +1,14 @@
 // hard.js - Hard bot: determinised Monte Carlo search with Medium rollouts. Level id 'hard'.
 //
-// At each real decision (a card to play, or the island to moor at):
+// At each real decision (a card to play):
 //   1. Sample worlds consistent with what this seat can see (engine determinise()): the cards it cannot
 //      place (the other hands and the set-aside) are dealt to the other hands honouring every cargo a
-//      seat has SHOWN it lacks (shownVoids: every trade and every discard shows a void in the led cargo,
-//      and a discard also shows no card of that seat's island cargo, because the trade would have been
-//      forced). The leftover cards are the set-aside.
+//      seat has SHOWN it lacks (shownVoids: every trump or discard on another cargo's lead). The leftover
+//      cards are the set-aside.
 //   2. In EACH world, play every candidate action, then finish the voyage with the Medium policy for
-//      EVERY seat (this one included), using the real engine (applyAction): later moorings, the sail
-//      step, the serpents taken and the reckoning are all played out, and every variant is honoured.
-//      When the decision is a mooring, the rollout also moors every seat still to moor, so the island
-//      is scored by the whole voyage it leads to.
+//      EVERY seat (this one included), using the real engine (applyAction): every sail, every change of
+//      trumps, the serpents taken and the reckoning are all played out. That is how Hard plans for where
+//      Sinbad will land: a card that steers him somewhere good scores better over the rest of the voyage.
 //   3. Score a rollout by the final-score margin: my running total minus the best rival's when the voyage
 //      ends ("expected game margin, given the totals so far"). An action's score is the mean over worlds.
 //      The same worlds serve every candidate (common random numbers), so the comparison is paired and
@@ -68,13 +66,11 @@ function cloneWorld(s) {
     ...s,
     params: { ...s.params, handsPerGame: s.handNo + 1 },
     hands: s.hands.map((h) => h.slice()),
-    ships: s.ships.slice(),
-    startIslands: s.startIslands.slice(),
     serpentRows: s.serpentRows.map((r) => r.slice()),
     wonPiles: s.wonPiles.map(() => []),
     tricksWon: s.tricksWon.slice(),
     serpentsTaken: s.serpentsTaken.slice(),
-    voyageStats: { trades: v.trades.slice(), tradesWon: v.tradesWon.slice(), forcedTens: v.forcedTens.slice(), discards: v.discards.slice(), sails: v.sails.slice(), ties: v.ties },
+    voyageStats: { ...v, trumpsPlayed: v.trumpsPlayed.slice(), trumpWins: v.trumpWins.slice(), discards: v.discards.slice() },
     trick: s.trick ? { ...s.trick, plays: s.trick.plays.slice() } : null,
     tricks: s.tricks.slice(),
     handLog: s.handLog.slice(),
@@ -107,14 +103,13 @@ export function samplesFor(candidates, maxRollouts = HARD_MAX_ROLLOUTS) {
 
 /**
  * The view as the sampler needs it: the earlier voyages' trick detail is dropped (the sampler copies it
- * every world; the scores are all a rollout needs). Voids come from the engine's shownVoids, which under
- * TRADE=optional records only the led-cargo void for a discard (R9.9, R13.3).
+ * every world; the scores are all a rollout needs). Voids come from the engine's shownVoids (R9.9).
  */
 export function samplingView(view) {
   return { ...view, handLog: view.handLog.map((h) => ({ ...h, tricks: [] })) };
 }
 
-const sameAction = (a, b) => a.type === b.type && a.card === b.card && a.island === b.island;
+const sameAction = (a, b) => a.type === b.type && a.card === b.card;
 
 /**
  * The best action by mean margin; exposes the scores for tests and tuning.

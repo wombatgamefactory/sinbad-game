@@ -26,9 +26,9 @@
 //     rulesCode, handNo, startedAt, state } where `state` is the live engine state: read-only.
 //
 // Dialogs: the DIALOGS table below ('rules' and 'stats').
-// logActionEvent() keeps every mooring, card (with its mode), trick, sail and voyage end for a bug
-// report. The sail step is animated by animateSails() (Web Animations API, off under reduced motion):
-// each ship slides from its old island to the next one while the 'sail' frame is on screen.
+// logActionEvent() keeps every card (with what it was), trick, sail and voyage end for a bug report. The
+// sail step is animated by animateSail() (Web Animations API, off under reduced motion): the ship slides
+// round the ring from its old island to its new one while the 'sail' frame is on screen.
 // ---------------------------------------------------------------------------------------
 
 import { createController } from './controller.js';
@@ -281,9 +281,8 @@ function fireEventHooks(events) {
 function logActionEvent(ev) {
   try {
     const seatType = (s) => (ctl.seats[s] ? ctl.seats[s].type : null);
-    if (ev.type === 'ship-moored') logAction({ kind: 'moor', handNo: ev.handNo, seat: ev.seat, seatType: seatType(ev.seat), island: ev.island, cargo: ev.cargo });
-    else if (ev.type === 'card-played') logAction({ kind: 'play', handNo: ev.handNo, trickNo: ev.trickNo, seat: ev.seat, seatType: seatType(ev.seat), card: ev.card, mode: ev.mode, auto: !!ev.auto });
-    else if (ev.type === 'sailed') logAction({ kind: 'sailed', handNo: ev.handNo, trickNo: ev.trickNo, seat: ev.seat, from: ev.from, to: ev.to });
+    if (ev.type === 'card-played') logAction({ kind: 'play', handNo: ev.handNo, trickNo: ev.trickNo, seat: ev.seat, seatType: seatType(ev.seat), card: ev.card, mode: ev.mode, auto: !!ev.auto });
+    else if (ev.type === 'sailed') logAction({ kind: 'sailed', handNo: ev.handNo, trickNo: ev.trickNo, from: ev.from, to: ev.to });
     else if (ev.type === 'trick-won') logAction({ kind: 'trick-won', handNo: ev.handNo, trickNo: ev.trickNo, seat: ev.winner, seatType: seatType(ev.winner), card: ev.card });
     else if (ev.type === 'voyage-ended') logAction({ kind: 'voyage-ended', handNo: ev.handNo, endReason: ev.endReason, scores: ev.scores, totals: ev.totals });
   } catch { /* silent */ }
@@ -341,7 +340,7 @@ function render() {
   document.body.dataset.screen = 'game';
   const st = ctl.state;
   const hadOverlay = overlayKind();
-  const hadHandFocus = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.hand, .decision'));
+  const hadHandFocus = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.hand'));
 
   if (!ui.frame && !ui.modal && ctl.needsHandoff() && st.phase !== 'over') {
     // Pass-and-play: no hand, trick or log stays in the DOM until the next human confirms.
@@ -358,13 +357,13 @@ function render() {
   focusOverlay(hadOverlay);
   if (hadHandFocus && keyboardUser) ui.wantHandFocus = true;
   if ((hadHandFocus || ui.wantHandFocus) && vm.myTurn && !coarse) {
-    const first = app.querySelector('.hand .card.is-legal, .ring button.isle.is-pickable');
+    const first = app.querySelector('.hand .card.is-legal');
     if (first) first.focus({ preventScroll: true });
     ui.wantHandFocus = false;
   }
   document.body.dataset.busy = ui.frame ? '1' : '0';
-  flashYouIsle();
-  if (ui.frame && ui.frame.kind === 'sail') animateSails(ui.frame.sails);
+  flashTrumps();
+  if (ui.frame && ui.frame.kind === 'sail') animateSail(ui.frame.sail, ui.frame.hold);
   if (!ui.frame) pumpBots();
 }
 
@@ -375,49 +374,31 @@ function setCovered(on) {
   if (bug) { bug.disabled = on; bug.setAttribute('aria-hidden', on ? 'true' : 'false'); }
 }
 
-// ---------- the sail step: ships slide one island clockwise ----------
+// ---------- the sail step: the ship slides clockwise round the ring ----------
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let lastYouIsle = null; // `${seat}:${island}` of the hand panel's island chip at the last render
-/** A short highlight on the hand panel's island chip when the same seat's island changes (off under reduced motion and at botdelay 0). */
-function flashYouIsle() {
-  const el = app.querySelector('.youisle[data-island]');
-  const key = el ? `${el.dataset.seat}:${el.dataset.island}` : null;
-  if (el && lastYouIsle && key !== lastYouIsle && lastYouIsle.split(':')[0] === el.dataset.seat && botDelay > 0 && !reducedMotion()) el.classList.add('is-changed');
-  lastYouIsle = key;
+let lastTrumps = null; // `${session}:${island}` of the hand panel's trumps chip at the last render
+/** A short highlight on the hand panel's trumps chip when Sinbad reaches another island (off under reduced motion and at botdelay 0). */
+function flashTrumps() {
+  const el = app.querySelector('.trumpchip[data-island]');
+  const key = el ? `${sid}:${el.dataset.island}` : null;
+  if (el && lastTrumps && key !== lastTrumps && lastTrumps.split(':')[0] === String(sid) && botDelay > 0 && !reducedMotion()) el.classList.add('is-changed');
+  lastTrumps = key;
 }
 
-/** Slides each sailing ship's pawn from the island it left to the island it reached (a short arc round the ring). */
-function animateSails(sails) {
-  if (!sails || !sails.length || botDelay <= 0 || reducedMotion()) return;
-  const dur = Math.round(Math.min(750, 750 * (botDelay / 800)));
-  if (dur < 120) return;
-  const stage = app.querySelector('.ring__stage');
-  if (!stage) return;
-  const centre = stage.getBoundingClientRect();
-  const cx = centre.left + centre.width / 2;
-  const cy = centre.top + centre.height / 2;
-  for (const s of sails) {
-    const pawn = app.querySelector(`.ring .pawn[data-ship-seat="${s.seat}"]`);
-    const from = app.querySelector(`.ring__isle[data-island="${s.from}"] .isle__ships`);
-    if (!pawn || !from || typeof pawn.animate !== 'function') continue;
-    const a = from.getBoundingClientRect();
-    const b = pawn.getBoundingClientRect();
-    const dx = (a.left + a.width / 2) - (b.left + b.width / 2);
-    const dy = (a.top + a.height / 2) - (b.top + b.height / 2);
-    // the middle of the path bows outwards, away from the centre of the ring, so the ship goes round, not across
-    const mx = (a.left + a.width / 2 + b.left + b.width / 2) / 2 - cx;
-    const my = (a.top + a.height / 2 + b.top + b.height / 2) / 2 - cy;
-    const len = Math.hypot(mx, my) || 1;
-    const bow = 22;
-    pawn.classList.add('is-sailing');
-    const anim = pawn.animate([
-      { transform: `translate(${dx}px, ${dy}px)` },
-      { transform: `translate(${dx / 2 + (mx / len) * bow}px, ${dy / 2 + (my / len) * bow}px) scale(1.18)`, offset: 0.5 },
-      { transform: 'translate(0, 0)' },
-    ], { duration: dur, easing: 'ease-in-out' });
-    anim.onfinish = () => pawn.classList.remove('is-sailing');
-  }
+/** Slides the ship from the island it left to the island it reached, by way of every island between (`hold`: the frame's beat, ms). */
+function animateSail(sail, hold) {
+  if (!sail || botDelay <= 0 || reducedMotion()) return;
+  const dur = Math.round((hold - 150) * (botDelay / 800));
+  const pawn = app.querySelector('.ring .pawn');
+  if (dur < 120 || !pawn || typeof pawn.animate !== 'function') return;
+  const spots = [...app.querySelectorAll('.ring__isle .isle__ships')].map((el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+  if (!spots.length) return;
+  const end = spots[sail.to];
+  const path = Array.from({ length: sail.islands + 1 }, (_, k) => spots[(sail.from + k) % spots.length]);
+  pawn.classList.add('is-sailing');
+  const anim = pawn.animate(path.map(([x, y]) => ({ transform: `translate(${x - end[0]}px, ${y - end[1]}px)` })), { duration: dur, easing: 'ease-in-out' });
+  anim.onfinish = () => pawn.classList.remove('is-sailing');
 }
 
 /** Which overlay is up ('' for none): a reckoning, the result, or a cover (per seat). A change of kind needs focus moved onto it. */
@@ -480,22 +461,6 @@ function handleCard(card) {
     return;
   }
   const res = ctl.play({ type: 'play', card });
-  if (!res.ok) { ui.note = res.error; render(); }
-}
-
-/** A decision that is not a card (mooring): the action arrives as JSON in data-decision (decisionHtml()). */
-function handleDecide(json) {
-  if (!ctl || ui.frame) return;
-  const st = ctl.state;
-  if (st.toAct === null || !ctl.isHumanTurn()) return;
-  let action;
-  try { action = JSON.parse(json); } catch { return; }
-  if (coarse && action.type === 'moor' && ui.selected !== `isle:${action.island}`) { // first tap on a touch screen picks the island
-    ui.selected = `isle:${action.island}`;
-    render();
-    return;
-  }
-  const res = ctl.play(action);
   if (!res.ok) { ui.note = res.error; render(); }
 }
 
@@ -595,7 +560,6 @@ document.addEventListener('click', (e) => {
   const action = el.dataset.action;
   switch (action) {
     case 'play': handleCard(el.dataset.card); break;
-    case 'decide': handleDecide(el.dataset.decision); break;
     case 'reveal': if (ctl) ctl.reveal(Number(el.dataset.seat)); break;
     case 'continue': if (modalResolve) modalResolve(); break;
     case 'again': startSession(lastSetup); break;
@@ -708,21 +672,6 @@ document.addEventListener('pointerdown', () => { keyboardUser = false; ui.wantHa
 document.addEventListener('keydown', (e) => {
   keyboardUser = true;
   if (e.key === 'Escape' && ui.dialog) return closeDialog();
-  const isle = e.target.closest && e.target.closest('.ring button.isle');
-  if (isle && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
-    // mooring: the arrows walk the islands in sailing order (right / down = clockwise)
-    const all = [...app.querySelectorAll('.ring button.isle')];
-    const i = all.indexOf(isle);
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
-    const j = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + step + all.length) % all.length;
-    e.preventDefault();
-    all[j].focus();
-    return;
-  }
-  if (/^[1-8]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey && !ui.dialog && !(e.target.matches && e.target.matches('input, textarea, select'))) {
-    const target = app.querySelector(`.ring button.isle[data-island-btn="${Number(e.key) - 1}"]`); // keys 1 to 8 pick up an island to moor at
-    if (target) { e.preventDefault(); target.focus(); return; }
-  }
   const card = e.target.closest && e.target.closest('.hand .card[data-card]');
   if (card && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
     const all = [...app.querySelectorAll('.hand .card[data-card]')];

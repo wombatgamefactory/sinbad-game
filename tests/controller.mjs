@@ -53,7 +53,7 @@ const newStats = () => ({ refusalMessages: 0, badAccept: 0, badRefuse: 0, turns:
   check('human v 3 Easy: the lone human is called "You" in the log', ctl.log.some((l) => /^You (win|lead|play)/.test(l.text)));
   check('human v 3 Easy: no action when nobody may act', ctl.play({ type: 'play', card: 'spice-1' }).ok === false && ctl.stepBot() === null);
   check('human v 3 Easy: bots are named by level and seat', ctl.names[1] === 'Easy bot 2' && ctl.names[0] === 'You');
-  check('human v 3 Easy: the human moors every voyage (R3.6, a decision per seat), and ships sail', ctl.log.filter((l) => /^You moor/.test(l.text)).length === 4 && ctl.log.some((l) => l.event.type === 'sailed'));
+  check('human v 3 Easy: the ship sails, and the log says what is trumps', ctl.log.some((l) => l.event.type === 'sailed' && /is trumps now/.test(l.text)));
 }
 
 // ---------- learner option: autoPlayForced false ----------
@@ -99,9 +99,9 @@ const newStats = () => ({ refusalMessages: 0, badAccept: 0, badRefuse: 0, turns:
 
 // ---------- all bots, 5 seats, with a variant ----------
 {
-  const ctl = createController({ seats: Array.from({ length: 5 }, () => ({ type: 'easy' })), seed: 'bots', rules: { TIE: 'real', MOOR: 'score' } });
+  const ctl = createController({ seats: Array.from({ length: 5 }, () => ({ type: 'easy' })), seed: 'bots', rules: { SCORING: 'serpents', TWINS: 'apart' } });
   ctl.runBots();
-  check('all bots: the game plays to the end with no human input', ctl.isFinished() && ctl.state.rulesCode === 'moor-score+tie-real' && conservation(ctl.state).ok);
+  check('all bots: the game plays to the end with no human input', ctl.isFinished() && ctl.state.rulesCode === 'twins-apart+scoring-serpents' && conservation(ctl.state).ok);
   check('all bots: nobody\'s hand is shown', ctl.shownSeat() === null && !ctl.needsHandoff());
 }
 

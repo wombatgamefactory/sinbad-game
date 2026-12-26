@@ -7,7 +7,7 @@
 //
 // Game record (schema 1), one per finished game:
 //   v, id, date (ISO), players, seed (string),
-//   rules {NAME: value ...}, rules_code ('std' or e.g. 'moor-score+tie-real'),
+//   rules {NAME: value ...}, rules_code ('std' or e.g. 'twins-apart'),
 //   seats [{ seat, type: 'human'|'bot', level: null|'easy'|'medium'|'hard', name? }]  (name only for a
 //     human who typed one),
 //   hand_scores [[score by seat] by hand], hand_log [per hand: end_reason, tricks, tricks_won [by seat],
@@ -17,11 +17,16 @@
 //   winners [seats], shared, tiebreak_used (the final-voyage score separated seats tied on the top total),
 //   tied_on_total (two or more seats level on the top total),
 //   winning_score, margin, hands (voyages), tricks, seconds,
-//   Sinbad's own game totals (sum over seats and voyages): trades, trades_won (trades that won their
-//   trick), forced_tens (strict: the 10 was the only island-cargo card held), discards, sails, serpents
-//   (serpent cards taken), and the same per seat: per_seat { trades [], sails [], serpents [], tricks_won [] }.
-// hand_log[v] (one voyage): end_reason, tricks, tricks_won [], serpents_taken [], scores [], trades [],
-//   trades_won [], forced_tens [], discards [], sails [], start_island [], end_island [].
+//   Sinbad's own game totals (sums over voyages): trumps_played (trumps put on another cargo's lead),
+//   trump_wins (tricks won that way), discards, sails (tricks after which Sinbad sailed), islands_sailed,
+//   trump_changes, serpents (taken), and per seat: per_seat { trumps [], serpents [], tricks_won [] },
+//   edition (EDITION: which set of rules the record was made under).
+// hand_log[v] (one voyage): end_reason, tricks, tricks_won [], serpents_taken [], scores [], trumps_played [],
+//   trump_wins [], discards [], sails, islands_sailed, trump_changes, end_island.
+//
+// The rules changed on 26/12/2026: before that every player had a ship and there were no trumps. Records
+// from then carry no `edition`; load() marks their rules_code 'earlier' (or 'earlier+...'), so they stay in
+// the list but are never mixed with games under the present rules.
 
 import { VARIANTS, DEFAULT_RULES } from '../engine/index.js';
 import { STORE_PREFIX } from '../game-config.js';
@@ -29,6 +34,16 @@ import { STORE_PREFIX } from '../game-config.js';
 export const STORE_KEY = `${STORE_PREFIX}-stats-v1`;
 export const STORE_VERSION = 1;
 export const MAX_GAMES = 2000;
+/** Which set of rules a record was made under. */
+export const EDITION = 'one-ship';
+/** The rules_code of a record from before the rules changed (see the header). */
+export const EARLIER = 'earlier';
+export const isEarlier = (code) => code === EARLIER || code.startsWith(`${EARLIER}+`);
+
+function relabel(g) {
+  if (g.edition || isEarlier(g.rules_code)) return g;
+  return { ...g, rules_code: g.rules_code === 'std' ? EARLIER : `${EARLIER}+${g.rules_code}` };
+}
 
 const empty = () => ({ v: STORE_VERSION, games: [] });
 
@@ -46,7 +61,7 @@ export function createStatsStore(getStorage = defaultStorage) {
       if (!raw) return empty();
       const data = JSON.parse(raw);
       if (!data || data.v !== STORE_VERSION) return empty();
-      return { v: STORE_VERSION, games: Array.isArray(data.games) ? data.games.filter(isRecord) : [] };
+      return { v: STORE_VERSION, games: Array.isArray(data.games) ? data.games.filter(isRecord).map(relabel) : [] };
     } catch { return empty(); }
   }
 
@@ -99,13 +114,13 @@ export function handRecord(h) {
     tricks_won: arr(h.tricksWon),
     serpents_taken: arr(h.serpentsTaken),
     scores: arr(h.scores),
-    trades: arr(h.trades),
-    trades_won: arr(h.tradesWon),
-    forced_tens: arr(h.forcedTens),
+    trumps_played: arr(h.trumpsPlayed),
+    trump_wins: arr(h.trumpWins),
     discards: arr(h.discards),
-    sails: arr(h.sails),
-    start_island: arr(h.startIsland),
-    end_island: arr(h.endIsland),
+    sails: h.sails,
+    islands_sailed: h.islandsSailed,
+    trump_changes: h.trumpChanges,
+    end_island: h.endIsland,
   };
 }
 
@@ -125,6 +140,7 @@ export function createRecorder(store, now = () => Date.now()) {
       const d = new Date(now());
       const rec = {
         v: STORE_VERSION,
+        edition: EDITION,
         id: `g${d.getTime().toString(36)}-${String(info.seed).slice(0, 12)}`,
         date: d.toISOString(),
         players: st.n,
@@ -150,16 +166,14 @@ export function createRecorder(store, now = () => Date.now()) {
         margin: res.margin,
         hands: st.handLog.length,
         tricks: m.tricks,
-        trades: m.trades,
-        trades_won: m.tradesWon,
-        forced_tens: m.forcedTens,
+        trumps_played: m.trumpsPlayed,
+        trump_wins: m.trumpWins,
         discards: m.discards,
         sails: m.sails,
+        islands_sailed: m.islandsSailed,
+        trump_changes: m.trumpChanges,
         serpents: sum(m.serpentsTaken),
-        per_seat: {
-          trades: arr(m.tradesBySeat), sails: arr(m.sailsBySeat),
-          serpents: arr(m.serpentsTaken), tricks_won: arr(m.tricksWon),
-        },
+        per_seat: { trumps: arr(m.trumpsBySeat), serpents: arr(m.serpentsTaken), tricks_won: arr(m.tricksWon) },
         seconds: gameStartedAt === null ? 0 : Math.max(0, Math.round((now() - gameStartedAt) / 1000)),
       };
       store.addGame(rec);
@@ -173,8 +187,8 @@ export function createRecorder(store, now = () => Date.now()) {
 const SEAT_COLS = [1, 2, 3, 4, 5].flatMap((n) => [`seat${n}_type`, `seat${n}_name`]);
 /** The game's own CSV columns after the shared ones (and the matching cells in gameToRow). Per-seat cells are space-separated, Seat 1 first. */
 const GAME_COLUMNS = [
-  'tricks', 'trades', 'trades_won', 'forced_tens', 'discards', 'sails', 'serpents',
-  'final_voyage_points', 'trades_by_seat', 'sails_by_seat', 'serpents_by_seat',
+  'tricks', 'trumps_played', 'trump_wins', 'discards', 'sails', 'islands_sailed', 'trump_changes', 'serpents',
+  'final_voyage_points', 'trumps_by_seat', 'serpents_by_seat',
 ];
 export const CSV_COLUMNS = [
   'date', 'id', 'seed', 'players', 'rules_code',
@@ -200,16 +214,18 @@ export function gameToRow(r) {
   });
   const rules = r.rules || {};
   const ps = r.per_seat || {};
+  const old = isEarlier(r.rules_code); // its own counts meant something else: left blank
+  const own = (x) => (old ? '' : x);
   const ranks = [...(r.ranking || [])].sort((a, b) => a.seat - b.seat).map((x) => x.rank);
   return [
     r.date, r.id, r.seed, r.players, r.rules_code,
-    ...VARIANTS.map((v) => (rules[v.name] !== undefined ? rules[v.name] : DEFAULT_RULES[v.name])),
+    ...VARIANTS.map((v) => (rules[v.name] !== undefined ? rules[v.name] : own(DEFAULT_RULES[v.name]))),
     ...seatCells,
     r.hands, (r.hand_scores || []).map((h) => h.join(' ')).join('|'), join(r.totals), ranks.join(' '),
     r.winners.map((s) => s + 1).join(' '), bool(r.shared), bool(r.tiebreak_used), bool(r.tied_on_total),
     r.winning_score, r.margin,
-    r.tricks, r.trades, r.trades_won, r.forced_tens, r.discards, r.sails, r.serpents,
-    join(r.final_voyage), join(ps.trades), join(ps.sails), join(ps.serpents),
+    r.tricks, own(r.trumps_played), own(r.trump_wins), own(r.discards), own(r.sails), own(r.islands_sailed), own(r.trump_changes), r.serpents,
+    join(r.final_voyage), own(join(ps.trumps)), join(ps.serpents),
     (r.hand_log || []).map((h) => h.end_reason).join(' '), r.seconds,
   ];
 }
@@ -240,7 +256,8 @@ const tally = () => ({ seats: 0, wins: 0, totalSum: 0 });
 /**
  * Pure aggregation for the stats screen. `filter` is 'all' or a rules_code; the by-rules table
  * always covers every game so the codes can be compared side by side.
- * `extra` holds the Sinbad totals (trades, sails, serpents ...) for the "Trades and serpents" section.
+ * `extra` holds the Sinbad totals (trumps, sails, serpents ...) for the "Trumps and serpents" section; games
+ * from before the rules changed are left out of it.
  */
 export function summarise(allGames, filter = 'all') {
   const games = (allGames || []).filter(isRecord);
@@ -252,7 +269,7 @@ export function summarise(allGames, filter = 'all') {
   const byPlayers = {};
   const ties = { games: sel.length, tied: 0, tiebreak: 0, shared: 0 };
   let handsScored = 0; let scoreSum = 0; let marginSum = 0;
-  const x = { games: 0, voyages: 0, playerVoyages: 0, tricks: 0, trades: 0, tradesWon: 0, forcedTens: 0, discards: 0, sails: 0, serpents: 0 };
+  const x = { games: 0, voyages: 0, playerVoyages: 0, tricks: 0, trumpsPlayed: 0, trumpWins: 0, sails: 0, islandsSailed: 0, trumpChanges: 0, serpents: 0 };
 
   for (const g of sel) {
     const won = new Set(g.winners);
@@ -277,9 +294,11 @@ export function summarise(allGames, filter = 'all') {
     p.marginSum += g.margin || 0; p.winSum += g.winning_score || 0;
     for (const h of g.hand_scores || []) for (const x of h) { p.hands++; p.scoreSum += x; handsScored++; scoreSum += x; }
     marginSum += g.margin || 0;
-    x.games++; x.voyages += g.hands || 0; x.playerVoyages += (g.hands || 0) * g.players;
-    x.tricks += g.tricks || 0; x.trades += g.trades || 0; x.tradesWon += g.trades_won || 0;
-    x.forcedTens += g.forced_tens || 0; x.discards += g.discards || 0; x.sails += g.sails || 0; x.serpents += g.serpents || 0;
+    if (!isEarlier(g.rules_code)) {
+      x.games++; x.voyages += g.hands || 0; x.playerVoyages += (g.hands || 0) * g.players;
+      x.tricks += g.tricks || 0; x.trumpsPlayed += g.trumps_played || 0; x.trumpWins += g.trump_wins || 0;
+      x.sails += g.sails || 0; x.islandsSailed += g.islands_sailed || 0; x.trumpChanges += g.trump_changes || 0; x.serpents += g.serpents || 0;
+    }
     if (g.tied_on_total) ties.tied++;
     if (g.tiebreak_used) ties.tiebreak++;
     if (g.shared) ties.shared++;
@@ -287,8 +306,8 @@ export function summarise(allGames, filter = 'all') {
 
   const rows = new Map();
   for (const g of games) {
-    const r = rows.get(g.rules_code) || { code: g.rules_code, games: 0, voyages: 0, trades: 0, hands: 0, scoreSum: 0, marginSum: 0, tied: 0, tiebreak: 0, shared: 0 };
-    r.games++; r.marginSum += g.margin || 0; r.voyages += g.hands || 0; r.trades += g.trades || 0;
+    const r = rows.get(g.rules_code) || { code: g.rules_code, games: 0, voyages: 0, trumpChanges: 0, hands: 0, scoreSum: 0, marginSum: 0, tied: 0, tiebreak: 0, shared: 0 };
+    r.games++; r.marginSum += g.margin || 0; r.voyages += g.hands || 0; r.trumpChanges += g.trump_changes || 0;
     for (const h of g.hand_scores || []) for (const x of h) { r.hands++; r.scoreSum += x; }
     if (g.tied_on_total) r.tied++;
     if (g.tiebreak_used) r.tiebreak++;

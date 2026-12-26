@@ -4,8 +4,8 @@
 //
 // The page: the title banner, the hook, an at-a-glance strip (players / minutes / age / the card range
 // 1 to 10), the setup form (seats Human / Easy / Medium / Hard with editable names, a "watch the bots"
-// shortcut, the collapsed Playtest rules panel generated from the engine's VARIANTS), How to play in the
-// six steps of the how-to-play card, the two sides of that card, the islands, and the rule book link.
+// shortcut, the collapsed Playtest rules panel generated from the engine's VARIANTS), How to play in
+// four steps, the islands, and the rule book link.
 
 import { VARIANTS, DEFAULT_RULES, SUITS, SUIT_NAMES, rulesCode, resolveVariants } from '../engine/index.js';
 import { GAME_NAME, GAME_TAGLINE, RULEBOOK_URL, FOOTER_VERSION, MAX_SEATS, PLAYER_COUNTS, AT_A_GLANCE } from '../game-config.js';
@@ -38,25 +38,15 @@ const ICON_CARDS = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="9
 // ---------- Playtest rules, in words for players ----------
 
 /**
- * Player-facing text for the five switches. The engine's table is the source of truth for the switches
+ * Player-facing text for the switches. The engine's table is the source of truth for the switches
  * (names, values, defaults) and ships its own short labels; these are the fuller sentences the setup page
  * shows. A value or switch with no entry here falls back to the engine's text.
  */
 const PLAYTEST_TEXT = {
-  MOOR: {
-    label: 'Mooring order',
-    values: { clockwise: 'Clockwise from the dealer\'s left', score: 'Trailing players moor last' },
-    description: 'Each voyage starts with every player mooring a ship. Standard: clockwise from the dealer\'s left. Alternative: the player with the highest running total moors first and the player in last place moors last, so they see everyone else\'s ships before choosing. The dealer\'s left still leads the first trick.',
-  },
-  TIE: {
-    label: 'Tie rule',
-    values: { first: 'First played wins', real: 'A real card beats a trade' },
-    description: 'When two cards tie for the highest counting as the led cargo. Standard: the one played first wins. Alternative: a card of the led cargo beats a traded card of the same number; two tied trades still go to the one played first.',
-  },
-  TRADE: {
-    label: 'Trade',
-    values: { mandatory: 'Mandatory', optional: 'Optional' },
-    description: 'When you cannot follow the cargo led and you hold your island\'s cargo. Standard: you must trade one of those cards. Alternative: you may trade one or discard any other card instead; playing a card of your island\'s cargo is still a trade.',
+  TWINS: {
+    label: 'Matching islands',
+    values: { any: 'May be neighbours', apart: 'Never neighbours' },
+    description: 'How the ring is laid each voyage. Standard: the islands are shuffled and laid in any order, so two islands of the same cargo can end up next to each other, and sailing from one to the other keeps the same trumps. Alternative: matching islands are always kept apart.',
   },
   VOYAGES: {
     label: 'Voyages',
@@ -82,32 +72,26 @@ export function variantText(v) {
 
 const CARGO_LINE = SUITS.map((k) => `<li>${badgeImg(k, 'how__badge')}<span>${esc(SUIT_NAMES[k])}</span></li>`).join('');
 
-/** The rules in plain steps: the setup, the how-to-play card's six steps, scoring, the card images and the rule book link. */
+/** The rules in plain steps: the setup, a trick in four steps, scoring and the rule book link. */
 export function howToPlayHtml() {
   return `<div class="how">
-    <p class="how__lead">Eight islands, four cargoes, one rule: <b>every island demands its cargo</b>. Win tricks, dodge the serpents, and mind where your ship is moored.</p>
+    <p class="how__lead">One ship, eight islands, four cargoes. <b>Sinbad's island is trumps</b>, and every serpent played sends him on. Win tricks, dodge the serpents, and steer him somewhere that suits you.</p>
     <div class="how__cards">
       <div class="how__fact"><b>40 cards</b><span>Four cargoes numbered <strong>1 to 10</strong></span>
         <ul class="how__suits" aria-label="The four cargoes">${CARGO_LINE}</ul></div>
       <div class="how__fact"><b>Serpents</b><span>One on every 1 and two on every 10: twelve in all</span></div>
     </div>
     <h3 class="how__sub">Before the first trick</h3>
-    <p>Eight island cards, two of each cargo, are laid in a ring. Starting left of the dealer, each player moors a ship at any island; ships may share. Ships only ever sail <b>clockwise</b>. The player left of the dealer leads.</p>
+    <p>Eight island cards, two of each cargo, are laid in a ring. Sinbad's ship starts on the first one. The player left of the dealer leads.</p>
     <h3 class="how__sub">Playing a trick</h3>
     <ol class="how__steps">
-      <li><h4>Follow</h4><p>If you hold the cargo that was led, you must play one of those cards.</p></li>
-      <li><h4>Trade</h4><p>Otherwise, if you hold your island's cargo, you must play one of those cards sideways. It counts as the cargo led and can win.</p></li>
-      <li><h4>Discard</h4><p>Otherwise play any card. It cannot win.</p></li>
-      <li><h4>Win</h4><p>No trumps. The highest card counting as the cargo led wins. On a tie, the card played first wins.</p></li>
+      <li><h4>Play</h4><p>The leader plays any card. Everyone else must follow its cargo if they can. If you can't, play any card: a trump, or anything else.</p></li>
+      <li><h4>Win</h4><p>The highest trump wins. If there are no trumps in the trick, the highest card of the cargo led wins.</p></li>
       <li><h4>Take</h4><p>The winner takes the trick and leads next. Serpent cards lie face up in front of the winner; the rest go face down.</p></li>
-      <li><h4>Sail</h4><p>Only a clean follow - a serpent-free card of the cargo led, and a lead counts as following itself - keeps your ship in port. Any other card sails it one island clockwise, never more than one: every trade, every discard, every serpent (a 1 or a 10). The snakes are in the crate: you don't linger in port with them.</p></li>
+      <li><h4>Sail</h4><p>Sinbad sails clockwise, one island for every serpent in the trick: one for a 1, two for a 10. The island where he stops is trumps for the next trick. No serpents, no sailing.</p></li>
     </ol>
     <h3 class="how__sub">Scoring</h3>
-    <p class="how__score">Each voyage: <b>+1 per trick won, &minus;1 per serpent</b>. Serpents are on every 1 (one) and every 10 (two). A voyage ends when hands are empty; then a fresh ring is laid and the deal passes left. The game lasts one voyage per player (four at two players). The highest total wins; a tie goes to the most points in the final voyage, then is shared.</p>
-    <div class="how__pics">
-      <figure>${img('how-to-play-front', { alt: 'The how-to-play card, front: Playing a trick, the six steps', cls: 'how__card', w: 300, h: 429 })}<figcaption>The how-to-play card</figcaption></figure>
-      <figure>${img('how-to-play-back', { alt: 'The how-to-play card, back', cls: 'how__card', w: 300, h: 429 })}<figcaption>and its back</figcaption></figure>
-    </div>
+    <p class="how__score">Each voyage: <b>+1 per trick won, &minus;1 per serpent</b>. A voyage ends when hands are empty; then a fresh ring is laid and the deal passes left. The game lasts one voyage per player (four at two players). The highest total wins; a tie goes to the most points in the final voyage, then is shared.</p>
     <p class="how__link"><a href="${RULEBOOK_URL}" target="_blank" rel="noopener" data-action="rulebook">Read the full rule book (PDF)</a></p>
   </div>`;
 }
@@ -161,7 +145,7 @@ export function rulesPanelHtml(setup) {
   }).join('');
   return `<details class="rules" id="rules-panel">
       <summary><span>Playtest rules</span> <small id="rules-summary">standard</small></summary>
-      <p class="rules__intro">Five questions the designer is still testing, as switches. The standard rules are the default; a game with any other setting is a playtest game and is recorded with the rules it used.</p>
+      <p class="rules__intro">Three questions the designer is still testing, as switches. The standard rules are the default; a game with any other setting is a playtest game and is recorded with the rules it used.</p>
       ${rows}
       <button type="button" class="btn btn--quiet" data-action="reset-rules">Standard rules</button>
     </details>
@@ -186,7 +170,7 @@ export function landingHtml(levels, setup = DEFAULT_SETUP, message = '') {
       <h1 class="sr-only">${esc(GAME_NAME)}</h1>
       <div class="hero__text">
         <p class="hero__hook">${esc(GAME_TAGLINE)}</p>
-        <p class="hero__sub">A trick-taking card game of the seven seas for ${esc(AT_A_GLANCE.players)} players. Four cargoes, cards numbered 1 to 10, and a ship that sails on every card you cannot follow, and on every serpent you play. Play against bots or friends in your browser.</p>
+        <p class="hero__sub">A trick-taking card game of the seven seas for ${esc(AT_A_GLANCE.players)} players. Sinbad's island is trumps, and the serpents you play decide where he sails next. Play against bots or friends in your browser.</p>
       </div>
     </header>
     <ul class="stats" aria-label="At a glance">
@@ -216,7 +200,7 @@ export function landingHtml(levels, setup = DEFAULT_SETUP, message = '') {
     </section>
     <section class="panel landing__ring" aria-labelledby="ring-title">
       <h2 id="ring-title">The ring of islands</h2>
-      <p>Eight island cards, two of each cargo, are shuffled into a new ring every voyage. Your ship's island is the cargo you must trade when you cannot follow.</p>
+      <p>Eight island cards, two of each cargo, are shuffled into a new ring every voyage. The island where Sinbad stops is trumps.</p>
       <ul class="landing__isles">${isles}</ul>
     </section>
     <footer class="footer">

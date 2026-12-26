@@ -13,7 +13,7 @@
 // address. The button and the shortcut are disabled while the pass-and-play cover is up,
 // because a report holds every hand.
 
-import { getPlayBlockReason, legalActionsFromView, viewFor, nextIslands, playableCards, playMode, cardSuit } from '../engine/index.js';
+import { getPlayBlockReason, legalActionsFromView, viewFor, trumpsOf, playableCards, playMode, cardSuit } from '../engine/index.js';
 import { GAME_NAME, GAME_SLUG, CONTACT_EMAIL, STORE_PREFIX } from '../game-config.js';
 
 export const BUG_REPORT_EMAIL = CONTACT_EMAIL; // the mailto link is hidden if this is empty
@@ -91,24 +91,21 @@ function diagnosticSeat(ctl) {
 }
 
 /**
- * What helps reproduce a report: the legal set, why each card is blocked, the ship, its island and the led cargo.
+ * What helps reproduce a report: the legal set, why each card is blocked, the ship, the trumps and the led cargo.
  * `ladder` answers "what would the rules ask of this seat right now" even when it is not their turn:
- * the rung (lead / follow / must-trade / discard), the cards the ladder allows, and what each card would be.
+ * the rung (lead / follow / any), the cards allowed, and what each card would be.
  */
 function diagnostics(state, ctl) {
   const seat = diagnosticSeat(ctl);
   const view = viewFor(state, seat);
   const actions = state.phase === 'over' ? [] : legalActionsFromView(view);
-  const island = state.ships[seat] === null || state.ships[seat] === undefined ? null : state.ships[seat];
-  const islandCargo = island === null ? null : state.ring[island];
   const led = state.trick ? state.trick.ledSuit : null;
+  const trumps = trumpsOf(state);
   const hand = state.hands[seat];
   let ladder = null;
   if (state.phase === 'play') {
-    const allowed = playableCards(hand, led, islandCargo, state.rules);
-    const follows = led ? hand.some((c) => cardSuit(c) === led) : false;
-    const rung = !led ? 'lead' : follows ? 'follow' : allowed.length < hand.length ? 'must-trade' : 'discard';
-    ladder = { rung, allowed, modes: hand.map((card) => ({ card, mode: playMode(hand, card, led, islandCargo) })) };
+    const rung = !led ? 'lead' : hand.some((c) => cardSuit(c) === led) ? 'follow' : 'any';
+    ladder = { rung, allowed: playableCards(hand, led), modes: hand.map((card) => ({ card, mode: playMode(card, led, trumps) })) };
   }
   return {
     seat,
@@ -117,15 +114,13 @@ function diagnostics(state, ctl) {
     phase: state.phase,
     legalCards: actions.filter((a) => a.type === 'play').map((a) => a.card),
     legalActions: actions,
-    ship: state.ships[seat],
-    island: island === null ? null : island + 1,
-    islandCargo,
-    nextIsland: (() => { try { const n = nextIslands(state); return n && n[seat] !== null && n[seat] !== undefined ? n[seat] + 1 : null; } catch { return null; } })(),
+    ship: state.ship,
+    island: state.ship + 1,
+    trumps,
     ledCargo: led,
     trick: state.trick ? state.trick.plays || null : null,
     ladder,
     ring: [...state.ring],
-    ships: [...state.ships],
     rules: { ...state.rules },
     rulesCode: state.rulesCode,
     cards: hand.map((card) => ({

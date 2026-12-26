@@ -1,16 +1,14 @@
 // view.js - what one seat may know (rules list section 9), and the helpers a search bot builds worlds from.
 //
 // viewFor(state, seat) is the ONLY thing a bot receives. It holds the seat's own hand and everything
-// public: every seat's card count, the ring, every ship (moorings are public as they are made, R3.6,
-// R9.3) and its next island, the current trick (trades flagged sideways with the cargo they count as),
-// this voyage's completed tricks (the public trick log, R9.8), the face-up serpent rows (R9.5), trick
+// public: every seat's card count, the ring and the ship (so the trump cargo), the current trick, this
+// voyage's completed tricks (the public trick log, R9.8), the face-up serpent rows (R9.5), trick
 // counts and face-down pile sizes (R9.6), the set-aside COUNT (R9.7), the pad. Never: another seat's
 // cards, the set-aside cards (not even after the voyage or the game).
 //
 // Voids are not announced (R9.9): shownVoids() derives them from the trick history, and
-// determinise() honours them when it guesses the other hands. In Sinbad every non-follow shows a
-// void in the led cargo, and a DISCARD also shows no card of the player's island cargo (else R4.3
-// would have forced a trade). Cards are never drawn, so a void lasts the voyage.
+// determinise() honours them when it guesses the other hands. Every card that does not follow shows a
+// void in the led cargo. Cards are never drawn, so a void lasts the voyage.
 //
 //   viewFor(state, seat)                the view
 //   legalActionsFromView(view)          the seat's legal actions, from the view alone
@@ -22,7 +20,7 @@
 import { SUIT_ORDER } from './rules.js';
 import { cardSuit, fullDeck, sortCards, cardSerpents } from './cards.js';
 import { legalActionsFor } from './legality.js';
-import { forkRng, shuffle } from './rng.js';
+import { forkRng, rngInt, shuffle } from './rng.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
@@ -31,7 +29,7 @@ const copyPlays = (plays) => plays.map((p) => ({ ...p }));
 const copyTrick = (t) => {
   const c = { ...t, seats: [...t.seats], plays: copyPlays(t.plays) };
   if (t.serpentCards) c.serpentCards = [...t.serpentCards];
-  if (t.sails) c.sails = t.sails.map((x) => ({ ...x }));
+  if (t.sail) c.sail = { ...t.sail };
   return c;
 };
 
@@ -48,12 +46,7 @@ function copyHandRecord(h) {
   return out;
 }
 
-const copyVoyageStats = (v) => ({ trades: [...v.trades], tradesWon: [...v.tradesWon], forcedTens: [...v.forcedTens], discards: [...v.discards], sails: [...v.sails], ties: v.ties });
-
-/** R3.8 each ship's next island (one clockwise), or null if unmoored. */
-export function nextIslands(st) {
-  return st.ships.map((i) => (i === null ? null : (i + st.params.sailStep) % st.params.islands));
-}
+const copyVoyageStats = (v) => ({ ...v, trumpsPlayed: [...v.trumpsPlayed], trumpWins: [...v.trumpWins], discards: [...v.discards] });
 
 /** The view of `seat` (0..n-1). Plain JSON; a fresh copy each call. */
 export function viewFor(state, seat) {
@@ -65,7 +58,7 @@ export function viewFor(state, seat) {
     rules: { ...state.rules },
     params: { ...state.params, serpentsByNumber: { ...state.params.serpentsByNumber } },
     rulesCode: state.rulesCode,
-    phase: state.phase, // 'moor' | 'play' | 'over'
+    phase: state.phase, // 'play' | 'over'
     toAct: state.toAct,
     hand: [...state.hands[seat]], // R9.1 own hand only
     handCounts: state.hands.map((h) => h.length), // R9.2
@@ -77,10 +70,8 @@ export function viewFor(state, seat) {
     handSize: state.handSize,
     ring: [...state.ring], // R9.3
     islandFaces: [...state.islandFaces],
-    ships: [...state.ships], // R9.3 public as made
-    nextIslands: nextIslands(state),
-    startIslands: [...state.startIslands],
-    mooringOrder: [...state.mooringOrder],
+    ship: state.ship, // R9.3
+    trumps: state.ring[state.ship],
     serpentRows: state.serpentRows.map((r) => [...r]), // R9.5 face up, public
     wonPileCounts: state.wonPiles.map((p) => p.length), // R9.6 face-down: counts only
     tricksWon: [...state.tricksWon], // R9.6
@@ -103,25 +94,13 @@ export function legalActionsFromView(view) {
 }
 
 /**
- * R9.9 cargoes each seat has SHOWN it lacks this voyage: a trade or a discard shows a void in the led
- * cargo; a discard also shows a void in the player's island cargo at that moment (not under
- * TRADE=optional, where a player may discard while holding it: R13.3). Voids last the voyage (cards are
- * never drawn).
+ * R9.9 cargoes each seat has SHOWN it lacks this voyage: a trump played on another cargo's lead, or a
+ * discard, shows a void in the led cargo. Voids last the voyage (cards are never drawn).
  * @returns {string[][]} by seat, in cargo order
  */
 export function shownVoids(view) {
   const out = Array.from({ length: view.n }, () => new Set());
-  const scan = (t) => {
-    for (const p of t.plays) {
-      if (p.mode === 'trade') out[p.seat].add(t.ledSuit);
-      else if (p.mode === 'discard') {
-        out[p.seat].add(t.ledSuit);
-        // R9.9: a discard also shows no island cargo, because R4.3 would have forced a trade. Under
-        // TRADE=optional (R13.3) the trade is not forced, so a discard shows only the led-cargo void.
-        if (p.islandCargo && view.rules.TRADE !== 'optional') out[p.seat].add(p.islandCargo);
-      }
-    }
-  };
+  const scan = (t) => { for (const p of t.plays) if (p.mode === 'trump' || p.mode === 'discard') out[p.seat].add(t.ledSuit); };
   for (const t of view.tricks) scan(t);
   if (view.trick) scan(view.trick);
   return out.map((set) => SUIT_ORDER.filter((s) => set.has(s)));
@@ -144,7 +123,7 @@ export function unknownCards(view) {
 /**
  * GENERIC. Deals `pool` (cards nobody can place) to `seats`, `need[s]` cards each, giving no seat
  * a card of a suit it has shown it lacks. Retries with fresh shuffles (the most constrained seat
- * first on the later attempts); if no deal honours every void it ignores them (should not happen
+ * first on the later attempts, then the most constrained card first); if no deal honours every void it ignores them (should not happen
  * for a consistent view). Returns { hands, leftover }: hands by seat (arrays, empty for seats not
  * in `seats`) and the cards nobody got (the set-aside).
  * @param {string[]} pool
@@ -170,6 +149,24 @@ export function dealRespectingVoids(pool, need, voids, rng, seats, suitOf = card
       if (hands[s].length < need[s]) { ok = false; break; }
     }
     if (ok) return { hands, leftover: cards };
+  }
+  // Late in a voyage the voids can leave very few possible deals. Place the cards with the fewest possible
+  // homes first ("nobody", the set-aside, can take any card), which finds a deal almost every time.
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const hands = Array.from({ length: n }, () => []);
+    const leftover = [];
+    let spare = pool.length - seats.reduce((a, s) => a + need[s], 0);
+    const homes = (c) => seats.filter((s) => !voids[s].has(suitOf(c)));
+    const cards = shuffle(rng, [...pool]).map((c) => ({ c, k: homes(c).length })).sort((a, b) => a.k - b.k);
+    let ok = true;
+    for (const { c } of cards) {
+      const slots = homes(c).flatMap((s) => Array(need[s] - hands[s].length).fill(s));
+      for (let i = 0; i < spare; i++) slots.push(-1);
+      if (!slots.length) { ok = false; break; }
+      const to = slots[rngInt(rng, slots.length)];
+      if (to < 0) { leftover.push(c); spare--; } else hands[to].push(c);
+    }
+    if (ok) return { hands, leftover };
   }
   const cards = shuffle(rng, [...pool]);
   const hands = Array.from({ length: n }, () => []);
@@ -199,7 +196,7 @@ export function determinise(view, rng) {
   for (const t of tricks) for (const p of t.plays) if (cardSerpents(p.card, view.params) === 0) wonPiles[t.winner].push(p.card);
   return {
     kind: 'game',
-    schema: 1,
+    schema: 2,
     seed: 'determinised',
     n,
     rules: { ...view.rules },
@@ -217,9 +214,7 @@ export function determinise(view, rng) {
     leader: view.leader,
     ring: [...view.ring],
     islandFaces: [...view.islandFaces],
-    ships: [...view.ships],
-    startIslands: [...view.startIslands],
-    mooringOrder: [...view.mooringOrder],
+    ship: view.ship,
     hands: hands.map((h) => sortCards(h)),
     setAside: sortCards(dealt.leftover),
     serpentRows: view.serpentRows.map((r) => [...r]),

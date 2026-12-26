@@ -1,6 +1,6 @@
 // scoring.js - voyage scores and the game result: totals, ranking, tiebreak, shared wins.
 //
-// R5.2 voyage score = tricks won x trickPoints (+1; 0 under SCORING=serpents, R13.5)
+// R5.2 voyage score = tricks won x trickPoints (+1; 0 under SCORING=serpents, R13.3)
 //                   + serpents taken x serpentPoints (-1), whoever played the serpent cards.
 // R5.3 scores and totals may be negative.
 // R6.1 - R6.4 tiebreak: of the players tied on the top total, the one with the MOST points in the

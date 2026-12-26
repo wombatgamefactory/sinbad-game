@@ -4,9 +4,9 @@
 // console. Starts its own static server on a free port; needs Playwright, which is NOT a dependency
 // of this repo (see tests/browser-lib.mjs). Without it the suite prints SKIPPED (exit 0), or exits 1 with --require.
 // Screenshots go to a fresh folder under the system temp folder (the path is printed).
-// Sinbad: the islands on the ring are the mooring buttons and are played in every human game (humanStep). Scenarios:
-// the ring and its ships, the mooring step (keyboard too), the forced trade and its callout, a trade laid sideways with
-// its chip, the sail animation, the reckoning arithmetic, pass-and-play cover with the bug button off, phone widths.
+// Sinbad: the ring, Sinbad's ship and the trumps, the serpent marks, the callout when you cannot follow, the sail
+// animation, the reckoning arithmetic, pass-and-play cover with the bug button off, phone widths.
+// --part=1|2|3|4 runs a quarter of the suite, so the parts can run side by side; no --part runs it all.
 // Run: node tests/ui-browser.mjs [--require]
 
 import fs from 'node:fs';
@@ -23,6 +23,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // fail while a virus scanner or indexer still holds the file from the last run.
 const SHOTS = fs.mkdtempSync(path.join(os.tmpdir(), 'card-game-ui-shots-'));
 const { check, done } = suite('ui-browser');
+
+const partArg = process.argv.find((a) => a.startsWith('--part='));
+const PART = partArg ? Number(partArg.slice(7)) : 0;
+const inPart = (k) => PART === 0 || PART === k;
 
 const chromium = await requireChromium('ui-browser');
 const { base: BASE, close } = await serveRepo(ROOT);
@@ -77,12 +81,11 @@ async function setup(page, { players = 4, types = ['human', 'easy', 'easy', 'eas
 }
 
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-const newStats = () => ({ plays: 0, moorings: 0, covers: 0, coverLeaks: 0, summaries: 0, illegalTried: 0, tooltipMatches: 0, hints: 0 });
+const newStats = () => ({ plays: 0, covers: 0, coverLeaks: 0, summaries: 0, illegalTried: 0, tooltipMatches: 0, hints: 0 });
 
 /**
  * One human decision, whatever it is: a cover, a reckoning or a card (the first few times a
  * dimmed card is clicked first, to see that it explains itself). Returns what it did.
- * Sinbad's other decision is the mooring: one button per island (a random one, so ships share and spread).
  */
 async function humanStep(page, stats) {
   if (await page.locator('.end--game').count()) return 'end';
@@ -93,14 +96,6 @@ async function humanStep(page, stats) {
     return 'cover';
   }
   if (await page.locator('#continue').count()) { if (await tryClick(page.locator('#continue'))) stats.summaries++; return 'summary'; }
-  const moor = page.locator('.ring button.isle.is-pickable');
-  const nMoor = await moor.count();
-  if (nMoor) {
-    stats.moorings++;
-    if (!(await tryClick(moor.nth((stats.moorings * 5) % nMoor)))) { stats.moorings--; return 'retry'; }
-    if (page.__touch) await tryClick(page.locator('.ring button.isle.is-selected'), { timeout: 1500 });
-    return 'moor';
-  }
   const legal = page.locator('.hand .card.is-legal');
   if (await legal.count()) {
     const blocked = page.locator('.hand .card.is-blocked');
@@ -109,7 +104,7 @@ async function humanStep(page, stats) {
       if (await tryClick(blocked.first(), { force: true })) {
         stats.illegalTried++;
         const note = await page.textContent('#note');
-        if (title && /^(Follow |Your island demands)/.test(title) && title === note) stats.tooltipMatches++;
+        if (title && /^Follow /.test(title) && title === note) stats.tooltipMatches++;
       }
     }
     if (await page.locator('.hand .card__hint').count()) stats.hints++;
@@ -131,14 +126,11 @@ async function playHuman(page, limitMs = 170000) {
   return stats;
 }
 
-/** Moors (and confirms covers) until the human has a card to play: every voyage starts with the mooring. */
+/** Waits (confirming covers) until the human has a card to play. */
 async function toFirstCard(page, timeout = 30000) {
-  const stats = newStats();
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    if (await page.locator('.hand .card.is-legal').count()) return stats;
-    const moor = page.locator('.ring button.isle.is-pickable');
-    if (await moor.count()) { stats.moorings++; await tryClick(moor.first()); if (page.__touch) await tryClick(page.locator('.ring button.isle.is-selected'), { timeout: 1500 }); continue; }
+    if (await page.locator('.hand .card.is-legal').count()) return;
     if (await page.locator('.cover').count()) { await tryClick(page.locator('.cover .btn--primary')); continue; }
     await page.waitForTimeout(40);
   }
@@ -146,7 +138,7 @@ async function toFirstCard(page, timeout = 30000) {
 }
 
 // ---------- landing ----------
-{
+if (inPart(1)) {
   const page = await newPage();
   await page.goto(`${BASE}?seed=1`);
   await page.waitForSelector('#setup-form');
@@ -154,13 +146,13 @@ async function toFirstCard(page, timeout = 30000) {
   check('landing: the hook is the tagline', (await page.textContent('.hero__hook')) === GAME_TAGLINE);
   check('landing: stat strip', /Players[\s\S]*Minutes[\s\S]*Ages/.test(await page.textContent('.stats')));
   check('landing: pills say 2-5 players (best 3-4), 25-35 minutes, 10+ and cards 1 to 10', /2-5[\s\S]*best 3-4[\s\S]*25-35[\s\S]*10\+[\s\S]*1 to 10/.test(await page.textContent('.stats')));
-  check('landing: the title banner and both sides of the how-to-play card load', (await page.locator('.hero__img').count()) === 1 && (await page.locator('.how__card').count()) === 2 && await page.$$eval('.hero__img, .how__card', (els) => els.every((e) => e.complete && e.naturalWidth > 100)));
-  check('landing: How to play lists the six steps and the scoring', /Follow[\s\S]*Trade[\s\S]*Discard[\s\S]*Win[\s\S]*Take[\s\S]*Sail/.test(await page.textContent('.how__steps')) && /\+1 per trick won/.test(await page.textContent('.how__score')));
+  check('landing: the title banner loads', (await page.locator('.hero__img').count()) === 1 && await page.$$eval('.hero__img', (els) => els.every((e) => e.complete && e.naturalWidth > 100)));
+  check('landing: How to play lists the four steps and the scoring', /Play[\s\S]*Win[\s\S]*Take[\s\S]*Sail/.test(await page.textContent('.how__steps')) && /\+1 per trick won/.test(await page.textContent('.how__score')));
   check('landing: a watch-the-bots shortcut is offered', (await page.locator('[data-action=watch-bots]').count()) === 1);
   {
     await page.evaluate(() => { document.getElementById('rules-panel').open = true; });
     const txt = await page.textContent('#rules-panel');
-    check('landing: the Playtest rules read as sentences (mooring, tie, trade, voyages, scoring)', /Trailing players moor last/.test(txt) && /A real card beats a trade/.test(txt) && /you must trade one of those cards/.test(txt) && /four at two players/.test(txt) && /Serpents only/.test(txt));
+    check('landing: the Playtest rules read as sentences (matching islands, voyages, scoring)', /matching islands are always kept apart/.test(txt) && /four at two players/.test(txt) && /Serpents only/.test(txt));
     await page.evaluate(() => { document.getElementById('rules-panel').open = false; });
   }
   const opts = await page.$$eval('select[name=type1] option', (o) => o.map((x) => x.value));
@@ -188,22 +180,23 @@ async function toFirstCard(page, timeout = 30000) {
   check('landing: a bug button is on the body', (await page.locator('body > #bug-button').count()) === 1);
   await shot(page, 'landing-1280');
   await page.click('[data-action=open-rules]');
-  check('landing: the How to play dialog opens', (await page.locator('.dialog').count()) === 1 && /Follow[\s\S]*Trade[\s\S]*Discard[\s\S]*Win[\s\S]*Take[\s\S]*Sail/.test(await page.textContent('.dialog')));
+  check('landing: the How to play dialog opens', (await page.locator('.dialog').count()) === 1 && /Play[\s\S]*Win[\s\S]*Take[\s\S]*Sail/.test(await page.textContent('.dialog')));
   await page.keyboard.press('Escape');
   check('landing: Escape closes the dialog', (await page.locator('.dialog').count()) === 0);
   await page.close();
 }
 
 // ---------- human v Easy, 4 players ----------
-{
+if (inPart(1)) {
   const page = await newPage();
   await setup(page, { names: ['Mia'] });
   await toFirstCard(page);
   check('4p: four seats round the table with their trick counts', (await page.locator('.seat').count()) === 4 && (await page.locator('.seat .calc__part--tricks').count()) === 4 && (await page.locator('.seat .calc__part--serpents').count()) === 4);
   check('4p: ten cards in the hand, sorted by cargo', (await page.locator('.hand .card').count()) === 10);
-  check('4p: the ring of eight islands is on the table, every ship moored', (await page.locator('.ring__isle').count()) === 8 && (await page.locator('.ring .pawn').count()) === 4);
-  check('4p: every seat shows its ship, its island and the next one', (await page.locator('.seat__ship').allTextContents()).every((t) => /Island \d: \w+ .* next \w+/.test(t)));
-  check('4p: an arrow marks each gap of the ring and a dot each ship\'s next island', (await page.locator('.ring__arrow').count()) === 8 && (await page.locator('.ring .nextdot:not(.nextdot--key)').count()) === 4);
+  check('4p: the ring of eight islands is on the table with one ship, on island 1', (await page.locator('.ring__isle').count()) === 8 && (await page.locator('.ring .pawn').count()) === 1 && (await page.locator('.ring__isle[data-island="0"] .pawn').count()) === 1);
+  check('4p: the trumps are named in the ring and beside the hand, and agree with the ship\'s island', await page.evaluate(() => { const c = document.querySelector('.ring__trumps').dataset.cargo; return c === document.querySelector('.trumpchip').dataset.cargo && document.querySelector('.isle.is-trumps').classList.contains(`isle--${c}`); }));
+  check('4p: an arrow marks each gap of the ring, and the next four islands carry a serpent count', (await page.locator('.ring__arrow').count()) === 8 && (await page.locator('.isle__need').allTextContents()).map((t) => t.trim()).join() === '1,2,3,4');
+  check('4p: every trump in the hand is tagged', await page.evaluate(() => { const c = document.querySelector('.trumpchip').dataset.cargo; return [...document.querySelectorAll('.hand .card')].every((e) => e.dataset.card.startsWith(`${c}-`) === !!e.querySelector('.card__tag')); }));
   {
     const counts = await page.$$eval('.seat', (els) => els.map((e) => e.querySelector('.seat__cardsnum') && e.querySelector('.seat__cardsnum').textContent));
     check('4p: every seat shows its cards in hand as a number (10 each at the start), and your own matches the hand', counts.length === 4 && counts.every((t) => t === '10') && Number(await page.textContent('.seat.is-you .seat__cardsnum')) === (await page.locator('.hand .card').count()));
@@ -219,9 +212,9 @@ async function toFirstCard(page, timeout = 30000) {
   await page.waitForFunction(() => document.querySelector('.seat.is-you .seat__cardsnum').textContent === '9', null, { timeout: 8000 }).catch(() => {});
   check('4p: playing a card lowers your cards-in-hand number', (await page.textContent('.seat.is-you .seat__cardsnum')) === '9');
   const s = await playHuman(page);
-  check('4p: human moors every voyage, plays and the game ends', s.plays >= 10 && s.moorings >= 3 && (await page.locator('.end--game').count()) === 1, JSON.stringify(s));
+  check('4p: human plays and the game ends', s.plays >= 10 && (await page.locator('.end--game').count()) === 1, JSON.stringify(s));
   check('4p: every voyage end showed the reckoning (4)', s.summaries >= 3, `${s.summaries}`);
-  check('4p: the log has mooring and sailing lines', (await page.locator('.log__item', { hasText: 'moors at island' }).count()) > 0 && (await page.locator('.log__item', { hasText: ' to island ' }).count()) > 0);
+  check('4p: the log has sailing lines that name the new trumps', (await page.locator('.log__item--sail', { hasText: /^Sinbad sails \d islands?, from island .* is (trumps now|still trumps)\.$/ }).count()) > 5);
   check('4p: illegal cards explain themselves (tooltip equals the note)', s.illegalTried > 0 && s.tooltipMatches === s.illegalTried, `${s.tooltipMatches}/${s.illegalTried}`);
   check('4p: legal cards carry a would-win hint', s.hints > 3);
   check('4p: end screen ranks everyone with seat badges and a winner', (await page.locator('.ranking .rank').count()) === 4 && (await page.locator('.ranking .badge').count()) === 4 && (await page.locator('.rank.is-winner').count()) >= 1);
@@ -238,7 +231,7 @@ async function toFirstCard(page, timeout = 30000) {
 }
 
 // ---------- every registered level, and 2 / 3 / 5 players ----------
-for (const level of levels.filter((l) => ['easy', 'medium', 'hard'].includes(l))) {
+if (inPart(2)) for (const level of levels.filter((l) => ['easy', 'medium', 'hard'].includes(l))) {
   for (const n of [2, 3, 5]) {
     if (level !== 'easy' && n === 3) continue; // keep the run short: every level meets 2 and 5 players, Easy meets 3 too
     const page = await newPage();
@@ -252,7 +245,7 @@ for (const level of levels.filter((l) => ['easy', 'medium', 'hard'].includes(l))
 }
 
 // ---------- bot v bot, with and without Workers ----------
-{
+if (inPart(1)) {
   const page = await newPage();
   await setup(page, { players: 3, types: ['easy', 'medium', 'easy'], q: 'seed=3' });
   await page.waitForSelector('.end--game', { timeout: 120000 });
@@ -268,7 +261,7 @@ for (const level of levels.filter((l) => ['easy', 'medium', 'hard'].includes(l))
 }
 
 // ---------- pass and play ----------
-{
+if (inPart(2)) {
   const page = await newPage();
   await setup(page, { players: 3, types: ['human', 'human', 'easy'], names: ['Ann', 'Bo'], q: 'seed=5' });
   await page.waitForSelector('.cover', { timeout: 30000 });
@@ -278,7 +271,7 @@ for (const level of levels.filter((l) => ['easy', 'medium', 'hard'].includes(l))
   await page.waitForTimeout(150);
   check('pass-and-play: Ctrl+Shift+B opens nothing behind the cover', (await page.locator('[data-bug-root]').count()) === 0);
   await tryClick(page.locator('.cover .btn--primary'));
-  await page.waitForSelector('.ring button.isle.is-pickable', { timeout: 15000 });
+  await page.waitForSelector('.hand .card.is-legal', { timeout: 15000 });
   check('pass-and-play: the bug button is back once the cover is off', await page.$eval('#bug-button', (b) => b.disabled === false));
   const s = newStats();
   const deadline = Date.now() + 150000;
@@ -287,40 +280,8 @@ for (const level of levels.filter((l) => ['easy', 'medium', 'hard'].includes(l))
   await page.close();
 }
 
-// ---------- four and five ships on one island (post-launch QA) ----------
-// Five humans pass the device and all moor at island 1: the pawns must stay on the island card and leave the cargo name readable.
-// (Before the fix the first pawn hung 7 px off the card and the second row sat over the name.)
-for (const [w, h] of [[1280, 900], [390, 844]]) {
-  for (const n of [5, 4, 3]) {
-    const page = await newPage(w, h, w < 700 ? { hasTouch: true, isMobile: true } : {});
-    await setup(page, { players: n, types: Array(5).fill('human'), names: ['Ann', 'Bo', 'Cy', 'Di', 'Ed'], q: 'seed=5' });
-    const deadline = Date.now() + 40000;
-    while (Date.now() < deadline && !(await page.locator('.hand .card.is-legal').count())) {
-      if (await page.locator('.cover').count()) { await tryClick(page.locator('.cover .btn--primary')); continue; }
-      if (await page.locator('.ring button.isle.is-pickable').count()) {
-        await tryClick(page.locator('.ring button.isle[data-island-btn="0"]'));
-        if (page.__touch) await tryClick(page.locator('.ring button.isle.is-selected'), { timeout: 1500 });
-        continue;
-      }
-      await page.waitForTimeout(30);
-    }
-    const g = await page.evaluate(() => {
-      const li = document.querySelector('.ring__isle[data-island="0"]');
-      const ir = li.querySelector('.isle__img, .asset-chip').getBoundingClientRect();
-      const name = li.querySelector('.isle__cargo b').getBoundingClientRect();
-      const pawns = [...li.querySelectorAll('.pawn')].map((p) => p.getBoundingClientRect());
-      const outside = pawns.filter((r) => r.left < ir.left - 3 || r.right > ir.right + 3 || r.top < ir.top - 3 || r.bottom > ir.bottom + 3).length;
-      const overName = pawns.filter((r) => Math.max(0, Math.min(r.bottom, name.bottom) - Math.max(r.top, name.top)) * Math.max(0, Math.min(r.right, name.right) - Math.max(r.left, name.left)) > 0.2 * name.width * name.height).length;
-      return { n: pawns.length, outside, overName, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
-    });
-    check(`${n} ships on one island at ${w}px: all ${n} pawns are on island 1 and stay inside its card`, g.n === n && g.outside === 0, JSON.stringify(g));
-    check(`${n} ships on one island at ${w}px: no pawn covers the cargo name, no sideways scroll`, g.overName === 0 && g.sideways <= 0, JSON.stringify(g));
-    await page.close();
-  }
-}
-
 // ---------- non-standard rules ----------
-{
+if (inPart(2)) {
   const v0 = VARIANTS[0];
   const other = v0.values.find((x) => x !== v0.default);
   const page = await newPage();
@@ -333,7 +294,7 @@ for (const [w, h] of [[1280, 900], [390, 844]]) {
 }
 
 // ---------- motion ----------
-{
+if (inPart(2)) {
   const page = await newPage(1280, 900);
   await setup(page, { q: 'seed=11', delay: 800 });
   await toFirstCard(page);
@@ -347,7 +308,7 @@ for (const [w, h] of [[1280, 900], [390, 844]]) {
 }
 
 // ---------- the trick winner is shown ----------
-{
+if (inPart(2)) {
   const page = await newPage();
   await setup(page, { players: 3, q: 'seed=13', delay: 300 });
   await toFirstCard(page);
@@ -359,6 +320,7 @@ for (const [w, h] of [[1280, 900], [390, 844]]) {
 
 // ---------- responsive ----------
 for (const [w, h] of [[1440, 900], [1024, 800], [390, 844]]) {
+  if (!inPart(w === 390 ? 4 : 3)) continue;
   for (const n of [2, 3, 4, 5]) {
     const page = await newPage(w, h, w < 700 ? { hasTouch: true, isMobile: true } : {});
     await page.goto(`${BASE}?seed=1`);
@@ -390,6 +352,21 @@ for (const [w, h] of [[1440, 900], [1024, 800], [390, 844]]) {
       }
       check(`responsive ${w}px ${n}p: the ring fits the screen and every island is big enough to read and tap`, !!m && m.r[0] >= 0 && m.r[1] <= w && m.isles.length === 8 && m.isles.every((x) => x[0] >= -4 && x[1] <= w + 4 && x[2] >= (w < 700 ? 70 : 95)), JSON.stringify(m));
     }
+    if (w === 390) {
+      // Regression: a hint that made the page taller pushed the card from under the pointer, which cleared the hint, and so on for ever.
+      const heights = await page.evaluate(async () => {
+        const box = document.getElementById('preview');
+        const out = [];
+        for (const c of document.querySelectorAll('.hand .card')) {
+          c.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+          out.push(Math.round(box.getBoundingClientRect().height));
+          c.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse' }));
+          out.push(Math.round(box.getBoundingClientRect().height));
+        }
+        return [...new Set(out)];
+      });
+      check(`responsive ${w}px ${n}p: card hints never change the height of the page`, heights.length <= 1, heights.join());
+    }
     await shot(page, `play-${n}p-${w}`);
     if ((w === 390 && n === 4) || (w === 1024 && n === 5) || (w === 1440 && n === 2)) {
       const s = await playHuman(page);
@@ -400,62 +377,68 @@ for (const [w, h] of [[1440, 900], [1024, 800], [390, 844]]) {
   }
 }
 
-// ---------- the table: mooring step, forced trade, sideways trade, sail animation, reckoning ----------
-{
+// ---------- the table: no card to follow, the landing mark, the sail animation, the reckoning ----------
+if (inPart(3)) {
   const page = await newPage(1280, 900, {}, () => {
-    window.__sail = { seen: 0, frames: 0 };
+    window.__sail = { seen: 0 };
     document.addEventListener('DOMContentLoaded', () => {
       new MutationObserver(() => { if (document.querySelector('.pawn.is-sailing')) window.__sail.seen++; }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
     });
   });
-  await setup(page, { players: 3, types: ['human', 'easy', 'easy'], names: ['Mia'], q: 'seed=5', delay: 250 });
-  await page.waitForSelector('.ring button.isle.is-pickable', { timeout: 20000 });
-  check('mooring: all eight islands are buttons and the reminder says ships only sail clockwise', (await page.locator('.ring button.isle.is-pickable').count()) === 8 && /clockwise/.test(await page.textContent('.decision')));
-  check('mooring: each island says how many cards of its cargo you hold, and your hand is on show', (await page.locator('.isle__hold').allTextContents()).every((t) => /^\d+ in hand$/.test(t)) && (await page.locator('.hand .card').count()) === 13);
-  await shot(page, 'mooring-1280');
-  await page.keyboard.press('3');
-  check('mooring: key 3 focuses island 3', (await page.evaluate(() => document.activeElement.dataset.islandBtn)) === '2');
-  await page.keyboard.press('ArrowRight');
-  check('mooring: the arrow keys walk the islands clockwise', (await page.evaluate(() => document.activeElement.dataset.islandBtn)) === '3');
-  const before = await page.locator('.ring .pawn').count();
-  await page.keyboard.press('Enter');
-  await page.waitForFunction((b) => document.querySelectorAll('.ring .pawn').length > b || document.querySelectorAll('.hand .card.is-legal').length > 0, before, { timeout: 8000 }).catch(() => {});
-  check('mooring: Enter moors, and the ship appears on island 4', (await page.locator('.ring__isle[data-island="3"] .pawn.is-you').count()) === 1);
-  // now play on, watching for the moments that matter
-  const seen = { trade: false, tradeText: '', sideways: false, chip: '', discard: false, reckon: '', rankChoice: false, blockedTitle: '' };
+  await setup(page, { players: 3, types: ['human', 'easy', 'easy'], names: ['Mia'], q: 'seed=5', delay: 200 });
+  const seen = { void: '', trump: false, discard: false, landing: '', reckon: '', trumps: new Set(), wrong: 0, preview: '' };
   const deadline = Date.now() + 160000;
   const st = newStats();
   while (Date.now() < deadline) {
     if (await page.locator('.end--game').count()) break;
-    if (await page.locator('.situation--trade').count() && !seen.trade) {
-      seen.trade = true;
-      seen.tradeText = await page.textContent('#situation');
-      seen.rankChoice = (await page.locator('.hand .card.is-trade').count()) > 1;
-      seen.blockedTitle = (await page.locator('.hand .card.is-blocked').first().getAttribute('title').catch(() => '')) || '';
-      await shot(page, 'forced-trade-1280');
+    const r = await page.evaluate(() => {
+      const c = document.querySelector('.trumpchip'); const m = document.querySelector('.ring__trumps'); const p = document.querySelector('.ring .pawn');
+      const land = document.querySelector('.isle.is-landing');
+      return { c: c && c.dataset.cargo, m: m && m.dataset.cargo, at: p && p.closest('.ring__isle').dataset.island, chipAt: c && c.dataset.island, landing: land ? `${Number(land.closest('.ring__isle').dataset.island) + 1}|${document.getElementById('ring-caption').textContent}` : '',
+        trump: !!document.querySelector('.tplay .mark--trump'), discard: !!document.querySelector('.tplay .mark--discard') };
+    });
+    if (r.c && r.m) { seen.trumps.add(r.c); if (r.c !== r.m || r.at !== r.chipAt) seen.wrong++; }
+    if (r.landing && !seen.landing) { seen.landing = r.landing; await shot(page, 'landing-mark-1280'); }
+    seen.trump = seen.trump || r.trump; seen.discard = seen.discard || r.discard;
+    if (!seen.void && await page.locator('.situation--void').count()) {
+      seen.void = await page.textContent('#situation');
+      const all = await page.locator('.hand .card').count();
+      if ((await page.locator('.hand .card.is-legal').count()) !== all) seen.void = '';
+      await page.locator('.hand .card').first().hover().catch(() => {});
+      seen.preview = await page.textContent('#preview').catch(() => '');
+      await shot(page, 'void-1280');
     }
-    if (!seen.sideways && await page.locator('.tplay.is-sideways .mark--trade').count()) {
-      seen.sideways = true;
-      seen.chip = await page.textContent('.tplay.is-sideways .mark--trade');
-      await shot(page, 'trade-in-trick-1280');
-    }
-    if (!seen.discard && await page.locator('.situation--discard').count()) seen.discard = true;
     if (!seen.reckon && await page.locator('#continue').count()) {
       seen.reckon = await page.textContent('.summary');
       await shot(page, 'reckoning-1280', false);
     }
     await humanStep(page, st);
   }
-  check('forced trade: the island demands its cargo is said on screen, naming the cargo', seen.trade && /The island demands its cargo: you must trade (Spice|Pearls|Silk|Amber)/.test(seen.tradeText), seen.tradeText.slice(0, 120));
-  check('forced trade: the cards that may be traded are tagged Trade and the others explain themselves in their tooltips', seen.trade && /^(Follow |Your island demands)/.test(seen.blockedTitle || 'Follow x') , seen.blockedTitle);
-  check('trade: a trade is laid sideways in the trick with a counts-as chip', seen.sideways && /counts as (Spice|Pearls|Silk|Amber)/i.test(seen.chip), seen.chip);
-  check('sail: ships slid round the ring (the sail animation ran)', (await page.evaluate(() => window.__sail.seen)) > 0);
+  check('no card to follow: the callout says any card may be played, and every card may', /No (Spice|Pearls|Silk|Amber): play any card/.test(seen.void), seen.void.slice(0, 160));
+  check('no card to follow: the hint under the hand says what the card would do', seen.preview.length > 20, seen.preview);
+  check('trick: trumps and discards are tagged on the table', seen.trump && seen.discard);
+  check('ring: with a serpent in the trick, the island Sinbad would reach is marked and named in the caption', /^(\d)\|\d+ serpents? in the trick: Sinbad (would sail|sails) to island \1 /.test(seen.landing), seen.landing);
+  check('trumps: the ring, the ship and the chip beside the hand always agree, and trumps change during the game', seen.wrong === 0 && seen.trumps.size >= 3, `${[...seen.trumps]}, ${seen.wrong} mismatches`);
+  check('sail: the ship slid round the ring (the sail animation ran)', (await page.evaluate(() => window.__sail.seen)) > 0);
   check('reckoning: the arithmetic is on screen (+tricks, -serpents, voyage score, total)', /Tricks[\s\S]*\+1 each[\s\S]*Serpents[\s\S]*Voyage score[\s\S]*Total/.test(seen.reckon) && /[+]\d/.test(seen.reckon) && /\u2212\d/.test(seen.reckon), seen.reckon.replace(/\s+/g, ' ').slice(0, 160));
   check('game ends with a ranking and final-voyage points', (await page.locator('.end--game').count()) === 1 && (await page.locator('.rank__last').count()) === 3);
   await shot(page, 'end-3p-1280', false);
   await page.close();
 }
-{
+if (inPart(4)) {
+  // the slide starts where the ship was and passes over every island between
+  const page = await newPage(1280, 900, {}, () => {
+    window.__paths = [];
+    const real = Element.prototype.animate;
+    Element.prototype.animate = function (k, o) { if (this.classList.contains('pawn')) window.__paths.push({ n: k.length, last: k[k.length - 1].transform, ms: o.duration }); return real.call(this, k, o); };
+  });
+  await setup(page, { players: 4, types: ['easy', 'easy', 'easy', 'easy'], q: 'seed=6', delay: 250 });
+  await page.waitForFunction(() => window.__paths.length >= 6, null, { timeout: 60000 }).catch(() => {});
+  const paths = await page.evaluate(() => window.__paths);
+  check('sail: the slide has a point for every island passed, ends on the new island, and longer sails take longer', paths.length >= 6 && paths.every((p) => p.n >= 2 && /^translate\(0px, 0px\)$/.test(p.last)) && paths.some((p) => p.n > 2) && new Set(paths.map((p) => p.ms)).size > 1, JSON.stringify(paths.slice(0, 6)));
+  await page.close();
+}
+if (inPart(4)) {
   // reduced motion: no sail animation runs
   const page = await newPage(1280, 900, { reducedMotion: 'reduce' }, () => {
     window.__sail = { seen: 0 };
@@ -466,31 +449,11 @@ for (const [w, h] of [[1440, 900], [1024, 800], [390, 844]]) {
   await setup(page, { players: 2, types: ['human', 'easy'], q: 'seed=5', delay: 200 });
   const st = newStats();
   const t0 = Date.now();
-  while (Date.now() - t0 < 25000 && st.plays < 8) await humanStep(page, st);
-  check('reduced motion: ships still move but no sail animation runs', st.plays >= 8 && (await page.evaluate(() => window.__sail.seen)) === 0, JSON.stringify(st));
+  while (Date.now() - t0 < 40000 && st.plays < 10) await humanStep(page, st);
+  check('reduced motion: the ship still moves but no sail animation runs', st.plays >= 10 && (await page.evaluate(() => window.__sail.seen)) === 0 && (await page.locator('.log__item--sail').count()) > 0, JSON.stringify(st));
   await page.close();
 }
-{
-  // the hand panel's island chip follows the ship round the ring
-  const page = await newPage();
-  await setup(page, { players: 3, types: ['human', 'easy', 'easy'], q: 'seed=5', delay: 40 });
-  const st = newStats();
-  const seen = new Set(); let mismatch = 0; let flashed = 0;
-  const t0 = Date.now();
-  while (Date.now() - t0 < 40000 && st.plays < 14) {
-    await humanStep(page, st);
-    const r = await page.evaluate(() => {
-      const c = document.querySelector('.handbox .youisle[data-island]');
-      const mine = document.querySelector('.ring__isle .isle.is-mine');
-      return { c: c ? c.dataset.island : null, m: mine ? mine.closest('.ring__isle').dataset.island : null, cargo: c ? c.dataset.cargo : null, txt: c ? c.textContent : '', flash: !!document.querySelector('.youisle.is-changed') };
-    });
-    if (r.c !== null) { seen.add(r.c); if (r.m !== null && r.m !== r.c) mismatch++; }
-    if (r.flash) flashed++;
-  }
-  check('hand panel: the island chip always matches your island on the ring, and changes after a sail', seen.size >= 2 && mismatch === 0, `islands seen ${[...seen]}, mismatches ${mismatch}, flashes ${flashed}`);
-  await page.close();
-}
-{
+if (inPart(1)) {
   // watch the bots: one click, no hand, finishes
   const page = await newPage();
   await page.goto(`${BASE}?botdelay=0&seed=8`);
@@ -503,7 +466,7 @@ for (const [w, h] of [[1440, 900], [1024, 800], [390, 844]]) {
 }
 
 // ---------- keyboard ----------
-{
+if (inPart(3)) {
   const page = await newPage();
   await setup(page, { q: 'seed=11' });
   await toFirstCard(page);

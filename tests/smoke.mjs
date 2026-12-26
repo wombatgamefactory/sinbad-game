@@ -3,11 +3,10 @@
 // zero refused bot actions, legalActionsFromView = getValidActions at every decision, card
 // conservation after every action, every player to act holding a card, and the state JSON
 // round-tripping (play continues on the parsed copy). The same seed must give an identical game.
-// Sinbad's own invariants, checked on every action's events (rules list R4.2, R4.10, R4.13, R5.5,
-// R10): a discard is never of the led cargo nor of the player's island cargo; a trade is of the island
-// cargo and counts as led; exactly the non-followers sail, one island clockwise, never the leader; a
-// discard never wins; every voyage's tricks sum to the hand size and its serpents to the trick serpents;
-// a returned state is never in 'voyageEnd'. Card conservation (R10) after every action.
+// Sinbad's own invariants, checked on every action's events: a follow is of the led cargo, a trump of the
+// trump cargo and a discard of neither; a discard never wins; the ship sails exactly one island for every
+// serpent in the trick, after it, and never otherwise; every voyage's tricks sum to the hand size and its
+// serpents to the trick serpents; a returned state is never in 'voyageEnd'.
 // Semantics: PERMANENTLY GREEN. Exit 1 on any failure.
 
 import {
@@ -63,25 +62,24 @@ function playOut(players, rules, seed, everyStep) {
 
 /** Sinbad's invariants over one action's events; returns a problem string or ''. */
 function invariants(evs, state, ctx) {
-  if (!['moor', 'play', 'over'].includes(state.phase)) return `returned in phase ${state.phase}`;
+  if (!['play', 'over'].includes(state.phase)) return `returned in phase ${state.phase}`;
   let plays = ctx.plays;
   for (const e of evs) {
     if (e.type === 'card-played') {
       if (e.asLeader) { plays = []; ctx.plays = plays; }
       plays.push(e);
       const cg = e.card.split('-')[0];
-      if (e.mode === 'discard' && (cg === e.ledSuit || cg === e.islandCargo)) return `R4.13 discard ${e.card} led ${e.ledSuit} island ${e.islandCargo}`;
-      if (e.mode === 'trade' && (cg !== e.islandCargo || e.countsAs !== e.ledSuit || !e.sideways)) return `R4.5 trade ${e.card}`;
       if (e.mode === 'follow' && cg !== e.ledSuit) return `R4.3 follow ${e.card}`;
+      if (e.mode === 'trump' && (cg !== e.trumps || cg === e.ledSuit)) return `R4.3 trump ${e.card}`;
+      if (e.mode === 'discard' && (cg === e.ledSuit || cg === e.trumps)) return `R4.3 discard ${e.card} led ${e.ledSuit} trumps ${e.trumps}`;
+      if (plays.some((p) => p.trumps !== e.trumps)) return 'R4.10 trumps changed during a trick';
     } else if (e.type === 'trick-won') {
       const w = plays.find((p) => p.seat === e.winner);
       if (!w || w.mode === 'discard') return 'R4.7 a discard won';
-      const sailers = plays.filter((p) => p.mode === 'trade' || p.mode === 'discard' || cardSerpents(p.card) > 0).map((p) => p.seat);
+      const serpents = plays.reduce((a, p) => a + cardSerpents(p.card), 0);
       const sailed = evs.filter((x) => x.type === 'sailed' && x.handNo === e.handNo && x.trickNo === e.trickNo);
-      if (sailed.map((x) => x.seat).join() !== sailers.join()) return `R4.10 sailers ${sailers} v sailed ${sailed.map((x) => x.seat)}`;
-      if (sailed.some((x) => x.to !== (x.from + 1) % 8)) return 'R4.10 a sail of more than one island';
-      if (sailers.includes(plays[0].seat) && cardSerpents(plays[0].card) === 0) return 'R4.2 the leader sailed on a clean lead';
-      if (new Set(sailed.map((x) => x.seat)).size !== sailed.length) return 'R4.10 a seat sailed twice in one trick';
+      if (sailed.length !== (serpents ? 1 : 0)) return `R4.10 ${serpents} serpents, ${sailed.length} sails`;
+      if (serpents && (sailed[0].islands !== serpents || sailed[0].to !== (sailed[0].from + serpents) % 8)) return 'R4.10 the wrong number of islands';
     } else if (e.type === 'voyage-ended') {
       const rec = state.handLog[e.handNo];
       if (rec.tricksWon.reduce((a, b) => a + b, 0) !== rec.handSize) return 'R5.5 tricks do not sum to the hand size';
@@ -106,7 +104,7 @@ function run(label, playersFor, rules, games = GAMES) {
   check(`${label}: zero refused bot actions`, refusals === 0, `${refusals}`);
   check(`${label}: legalActionsFromView = getValidActions at every decision`, view === 0, `${view}`);
   check(`${label}: card conservation after every action`, cons === 0, `${cons}: ${firstProblem}`);
-  check(`${label}: Sinbad invariants on every action (R4.2, R4.5, R4.7, R4.10, R4.13, R5.5, R8.4)`, ruleBad === 0, `${ruleBad}: ${ruleProblem}`);
+  check(`${label}: Sinbad invariants on every action (R4.3, R4.7, R4.10, R5.5, R8.4)`, ruleBad === 0, `${ruleBad}: ${ruleProblem}`);
   check(`${label}: the player to act always holds a card`, empty === 0, `${empty}`);
   check(`${label}: state JSON round-trips`, rt === 0, `${rt}`);
   console.log(`  ${label}: ${games} games, ${(actions / games).toFixed(0)} decisions/game, shared wins ${shared}, tiebreaks ${tiebreaks}`);

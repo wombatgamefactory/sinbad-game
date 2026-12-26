@@ -11,6 +11,7 @@
 //
 // Needs Playwright (not a dependency of this repo; see tests/browser-lib.mjs).
 // Run: node tests/qa/qa-run.mjs [--only=<scenario substring>] [--widths=390,1440]
+// Several runs can go side by side: give each its own QA_TAG (environment variable) and --only.
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -151,15 +152,6 @@ async function humanStep(page, stats) {
     return 'cover';
   }
   if (await page.locator('#continue').count()) { if (await tryClick(page.locator('#continue'))) stats.summaries++; return 'summary'; }
-  // The other decision: every voyage opens with the mooring, one button per island (a different island each time, so ships share and spread).
-  const moor = page.locator('.ring button.isle.is-pickable');
-  const nMoor = await moor.count();
-  if (nMoor) {
-    stats.moorings = (stats.moorings || 0) + 1;
-    if (!(await tryClick(moor.nth((stats.moorings * 5) % nMoor)))) { stats.moorings--; return 'retry'; }
-    if (page.__touch) await tryClick(page.locator('.ring button.isle.is-selected'), { timeout: 1500 });
-    return 'moor';
-  }
   const legal = page.locator('.hand .card.is-legal');
   if (await legal.count()) {
     if (await page.locator('.hand .card__hint').count()) stats.hints++;
@@ -180,7 +172,7 @@ async function playHuman(page, limitMs = 150000, until = null) {
   }
   return stats;
 }
-/** Moors (and confirms any cover) until the human has a card to play: every voyage starts with the mooring. */
+/** Waits (confirming any cover) until the human has a card to play. */
 async function toFirstCard(page, timeout = 30000) {
   const stats = newStats();
   const deadline = Date.now() + timeout;
@@ -449,7 +441,7 @@ await scenario('Rules dialog and rule book link', async () => {
     const page = await newPage(w, 800, w < 700 ? { hasTouch: true, isMobile: true } : {});
     await open(page);
     await page.click('.landing [data-action=open-rules]');
-    check(`${w}px: the dialog opens, has steps and a rule book link, and fits`, (await page.locator('.dialog .how__steps > li').count()) >= 5 && (await page.locator('.dialog a[data-action=rulebook]').count()) === 1 && (await overflow(page)) <= 0);
+    check(`${w}px: the dialog opens, has steps and a rule book link, and fits`, (await page.locator('.dialog .how__steps > li').count()) === 4 && (await page.locator('.dialog a[data-action=rulebook]').count()) === 1 && (await overflow(page)) <= 0);
     if (w === 390) await shot(page, 'rules-390');
     const n = (await events(page)).filter((c) => c[1] === 'rules_opened').length;
     check(`${w}px: rules_opened was queued`, n === 1, `${n}`);

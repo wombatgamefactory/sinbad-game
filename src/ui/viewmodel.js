@@ -5,7 +5,6 @@
 //   * with two or more humans a hand is on show ONLY while it is that human's own decision, after
 //     they confirmed the cover, and never while a replay of what just happened is on screen;
 //   * the cards a human may play carry a reason when they may not, and a "would it win?" hint.
-// Mooring has no hint beyond the button text (decisionHtml shows the cargo held and the ships there).
 
 import { previewCard } from './preview.js';
 

@@ -4,9 +4,8 @@
 // `names` is the per-seat label array from the controller ('You', 'Mia', 'Easy bot 2' ...).
 // A seat called "You" gets second-person verbs ("You led", "your hand"). Islands are numbered 1 to 8
 // for players. Plain English: a player should never need the rule book to read the log.
-// the table UI work owns the voice and the look; these are the generic UI's sentences.
 
-import { SUIT_NAMES, cardSuit, cardName, legalActionsFromView, playMode, cardSerpents } from '../engine/index.js';
+import { SUIT_NAMES, cardSuit, cardName, legalActionsFromView } from '../engine/index.js';
 
 const isYou = (name) => name === 'You';
 
@@ -37,19 +36,18 @@ export function islandText(index, ring) {
 
 /**
  * One plain-English line for a finished trick, e.g.
- * "Mia led Spice 4; Sam followed with Spice 7 and wins; Ann discarded Amber 10; Bo traded Silk 5 (counts as Spice)."
+ * "Mia led Spice 4; Sam followed with Spice 7; Ann discarded Amber 10; Bo trumped with Silk 5 and wins."
  * @param {{leader:number, ledSuit:string|null, plays:{seat:number, card:string, mode:string}[]}} trick
  * @param {object} ev  the trick-won event
  */
 export function trickSentence(trick, ev, names) {
-  const led = trick.ledSuit;
   const parts = trick.plays.map((p) => {
     const who = names[p.seat];
     const win = p.seat === ev.winner;
     let clause;
     if (p.mode === 'lead') clause = `${who} led ${cardName(p.card)}`;
     else if (p.mode === 'follow') clause = `${who} followed with ${cardName(p.card)}`;
-    else if (p.mode === 'trade') clause = `${who} traded ${cardName(p.card)} (counts as ${cargoName(led)})`;
+    else if (p.mode === 'trump') clause = `${who} trumped with ${cardName(p.card)}`;
     else clause = `${who} discarded ${cardName(p.card)}`;
     if (win) clause += ` and ${v(who, 'wins')}`;
     return clause;
@@ -58,101 +56,65 @@ export function trickSentence(trick, ev, names) {
   return `${parts.join('; ')}.${tail}`;
 }
 
-/** The short banner under the trick: "Sam wins with Silk 9 (a trade, counts as Spice)". */
+/** The short banner under the trick: "Sam wins with Silk 9 (a trump), taking 2 serpents". */
 export function winnerBanner(banner, names) {
   const who = names[banner.winner];
-  const how = banner.mode === 'trade' ? ' (a trade)' : '';
-  const tie = banner.tie ? (banner.tieBrokenBy === 'real' ? ', the real card beats the trade' : ', a tie: first played wins') : '';
-  const serp = banner.serpents ? `, taking ${banner.serpents} serpent${banner.serpents === 1 ? '' : 's'}` : '';
-  return `${who} ${v(who, 'wins')} with ${cardName(banner.card)}${how}${tie}${serp}`;
+  const how = banner.mode === 'trump' ? ' (a trump)' : '';
+  const serp = banner.serpents ? `, taking ${serpentsText(banner.serpents)}` : '';
+  return `${who} ${v(who, 'wins')} with ${cardName(banner.card)}${how}${serp}`;
 }
 
-/** What the human should do now, as a sentence. `view` = the seat's view. */
-export function turnPrompt(view) {
-  if (view.phase === 'moor') {
-    const moored = view.ships.filter((x) => x !== null).length;
-    return `Moor your ship: choose any island${moored ? ' (ships may share)' : ''}. Only a clean follow - a serpent-free card of the cargo led - keeps your ship in port; any other card sails it one island clockwise.`;
-  }
-  const t = view.trick;
-  const hand = view.hand;
-  const acts = legalActionsFromView(view);
-  const led = t ? t.ledSuit : null;
-  const island = view.ships[view.seat] === null ? null : view.ring[view.ships[view.seat]];
-  if (led === null) return 'You lead. Play any card: its cargo is the cargo led. A clean lead (2 to 9) keeps your ship in port; a 1 or a 10 sails it on.';
-  const follow = hand.filter((c) => cardSuit(c) === led);
-  if (follow.length) {
-    if (acts.length === 1) return `${ledText(led)}. ${cardName(acts[0].card)} is the only card you can play.`;
-    return `${ledText(led)}. You hold ${cargoName(led)}, so you must follow.`;
-  }
-  const trades = hand.filter((c) => cardSuit(c) === island);
-  if (trades.length) {
-    if (view.rules.TRADE === 'optional') return `${ledText(led)} and you have none. You may trade ${cargoName(island)} sideways (it counts as ${cargoName(led)} and can win) or discard another card (it cannot win). Either way your ship sails on.`;
-    if (acts.length === 1) return `${ledText(led)} and you have none. The island demands its cargo: you must trade ${cardName(acts[0].card)}. It counts as ${cargoName(led)} and can win; then your ship sails on.`;
-    return `${ledText(led)} and you have none. The island demands its cargo: you must trade ${cargoName(island)}. Choose which: it counts as ${cargoName(led)} and can win; then your ship sails on.`;
-  }
-  if (acts.length === 1) return `${ledText(led)} and you have no ${cargoName(led)} or ${cargoName(island)}. ${cardName(acts[0].card)} is your last card: it cannot win, and your ship sails on.`;
-  return `${ledText(led)} and you have no ${cargoName(led)} and no ${cargoName(island)} (your island's cargo). Discard any card: it cannot win, and your ship sails on.`;
-}
+/** "1 serpent" / "3 serpents". */
+export const serpentsText = (k) => `${k} serpent${k === 1 ? '' : 's'}`;
 
 /**
- * What kind of play the human is facing, worked out from the engine's own ladder (legalActionsFromView and
- * playMode, never re-derived here): { kind: 'lead' | 'follow' | 'trade' | 'trade-optional' | 'discard', led,
- * islandCargo, island, sailTo, sailToCargo, ranks (the island-cargo cards that may be traded), count }.
- * null when it is not a play decision.
+ * What kind of play the human is facing, from the legal set the engine gives:
+ * { kind: 'lead' | 'follow' | 'void', led, trumps, count, cards (the legal cards), trumpCount (legal trumps,
+ * when void) }. null when it is not a play decision.
  */
 export function playSituation(view) {
   if (!view || view.phase !== 'play') return null;
   const led = view.trick ? view.trick.ledSuit : null;
-  if (led === null || led === undefined) return { kind: 'lead' };
-  const island = view.ships[view.seat];
-  if (island === null || island === undefined) return null;
-  const islandCargo = view.ring[island];
+  if (led === null || led === undefined) return { kind: 'lead', trumps: view.trumps };
   const cards = legalActionsFromView(view).map((a) => a.card);
-  const modes = cards.map((c) => playMode(view.hand, c, led, islandCargo));
-  const sailTo = (island + 1) % view.ring.length;
-  const base = { led, islandCargo, island, sailTo, sailToCargo: view.ring[sailTo] };
-  const follows = cards.filter((c, i) => modes[i] === 'follow');
-  const trades = cards.filter((c, i) => modes[i] === 'trade');
-  if (follows.length) return { kind: 'follow', ...base, count: follows.length, ranks: follows, serpentCount: follows.filter((c) => cardSerpents(c, view.params) > 0).length };
-  if (trades.length) return { kind: view.rules.TRADE === 'optional' ? 'trade-optional' : 'trade', ...base, count: trades.length, ranks: trades };
-  return { kind: 'discard', ...base, count: cards.length, ranks: [] };
+  const base = { led, trumps: view.trick.trumps, count: cards.length, cards };
+  if (cards.some((c) => cardSuit(c) === led)) return { kind: 'follow', ...base };
+  return { kind: 'void', ...base, trumpCount: cards.filter((c) => cardSuit(c) === view.trick.trumps).length };
+}
+
+/** What the human should do now, as a sentence. `view` = the seat's view. */
+export function turnPrompt(view) {
+  const sit = playSituation(view);
+  if (!sit) return '';
+  if (sit.kind === 'lead') return `You lead. Play any card: everyone else must follow its cargo if they can. ${cargoName(sit.trumps)} is trumps.`;
+  const only = sit.count === 1;
+  if (sit.kind === 'follow') return only ? `${ledText(sit.led)}. ${cardName(sit.cards[0])} is the only card you can play.` : `${ledText(sit.led)}. You hold ${cargoName(sit.led)}, so you must follow.`;
+  if (only) return `${ledText(sit.led)} and you have none. ${cardName(sit.cards[0])} is your last card.`;
+  if (sit.trumpCount) return `${ledText(sit.led)} and you have none, so play any card. ${cargoName(sit.trumps)} is trumps and can win; any other card cannot.`;
+  return `${ledText(sit.led)} and you have none, so play any card. You have no trumps, so it cannot win.`;
 }
 
 /** The callout above the hand: { title, body, tip } for a situation from playSituation(), or null for a lead. */
 export function situationText(sit) {
   if (!sit || sit.kind === 'lead') return null;
   const led = cargoName(sit.led);
-  const isl = cargoName(sit.islandCargo);
-  const sail = `Then your ship sails on to island ${sit.sailTo + 1} (${cargoName(sit.sailToCargo)}).`;
+  const trumps = cargoName(sit.trumps);
+  const tick = 'A tick means the card would win the trick as it stands; a cross means it would not.';
   if (sit.kind === 'follow') {
-    const allSerp = sit.serpentCount === sit.count;
-    const serpBody = allSerp ? ` It carries a serpent, so your ship sails on to island ${sit.sailTo + 1} (${cargoName(sit.sailToCargo)}) even though it follows.` : '';
-    const serpTip = sit.serpentCount > 0 && !allSerp ? 'A serpent card (a 1 or a 10) sails your ship on even when it follows; a card from 2 to 9 keeps it in port.' : '';
-    const pick = sit.count === 1 ? '' : 'A tick on a card means it would win the trick as it stands; a cross means it would not.';
     return {
       title: `Follow ${led}`,
-      body: (sit.count === 1 ? `${led} was led and you hold it, so you must play your ${cardName(sit.ranks[0])}.` : `${led} was led and you hold it, so you must play one of your ${led} cards.`) + serpBody,
-      tip: [pick, serpTip].filter(Boolean).join(' '),
+      body: sit.count === 1 ? `${led} was led and you hold it, so you must play your ${cardName(sit.cards[0])}.` : `${led} was led and you hold it, so you must play one of your ${led} cards.`,
+      tip: sit.count === 1 ? '' : tick,
     };
   }
-  if (sit.kind === 'trade') {
-    return {
-      title: `The island demands its cargo: you must trade ${isl}`,
-      body: `${led} was led and you hold none. Your island is ${isl}, so one of your ${isl} cards goes sideways: it counts as ${led} and can win. ${sail}`,
-      tip: sit.count === 1 ? `${cardName(sit.ranks[0])} is the only ${isl} card you hold, so that is the one to trade.` : 'Choose the rank to trade. A tick means it would win the trick as it stands; a cross means it would not.',
-    };
-  }
-  if (sit.kind === 'trade-optional') {
-    return {
-      title: `The island offers its cargo: you may trade ${isl}`,
-      body: `${led} was led and you hold none. Trade one ${isl} card sideways (it counts as ${led} and can win) or discard any other card (it cannot win). Either way your ship sails on to island ${sit.sailTo + 1} (${cargoName(sit.sailToCargo)}).`,
-      tip: 'A tick means a trade would win the trick as it stands; a cross means it would not.',
-    };
-  }
+  let body;
+  if (sit.led === sit.trumps) body = `${led} was led and you hold none. ${led} is trumps too, so nothing you play can win.`;
+  else if (sit.trumpCount) body = `${led} was led and you hold none. ${trumps} is trumps: any ${trumps} card beats every ${led} card. Any other card cannot win.`;
+  else body = `${led} was led and you hold none, and you have no ${trumps} (trumps) either. Your card cannot win.`;
   return {
-    title: 'Nothing to follow or trade: discard',
-    body: `${led} was led and you hold none, and you hold no ${isl} (your island's cargo) either. Discard any card: it cannot win. ${sail}`,
-    tip: '',
+    title: `No ${led}: play any card`,
+    body,
+    tip: `A serpent you add goes to whoever wins the trick, and takes Sinbad one island further.${sit.trumpCount ? ` ${tick}` : ''}`,
   };
 }
 
@@ -162,24 +124,31 @@ export function waitingText(board, names, seatTypes) {
   if (board.toAct === null) return '';
   const who = names[board.toAct];
   const bot = seatTypes && seatTypes[board.toAct] !== 'human';
-  if (board.phase === 'moor') return `${who} ${isYou(who) ? 'are' : 'is'} ${bot ? 'choosing an island' : 'to moor'}.`;
   return `${who} ${isYou(who) ? 'are' : 'is'} ${bot ? 'thinking' : 'to play'}.`;
 }
 
 /** "1 point" / "3 points". */
 export const points = (k) => `${k} point${k === 1 ? '' : 's'}`;
 
+/** Where Sinbad goes after the trick, for a previewCard() result: '' while there is no serpent in it. */
+function sailHint(pv) {
+  if (!pv.serpents) return pv.final ? ` No serpents, so ${cargoName(pv.trumps)} stays trumps.` : '';
+  const to = `island ${pv.sailTo + 1} (${cargoName(pv.sailToCargo)})`;
+  const then = pv.sailToCargo === pv.trumps ? `${cargoName(pv.trumps)} stays trumps` : `${cargoName(pv.sailToCargo)} becomes trumps`;
+  if (pv.final) return ` Sinbad then sails to ${to}: ${then}.`;
+  return ` ${serpentsText(pv.serpents)} so far: Sinbad would sail to ${to}.`;
+}
+
 /** Hover / tap hint for a card the human may play, from previewCard(). */
 export function previewText(pv, names) {
   if (!pv) return '';
   const name = cardName(pv.card);
-  const sail = pv.sails ? ` Your ship would sail to island ${pv.sailTo + 1}${pv.sailToCargo ? ` (${cargoName(pv.sailToCargo)})` : ''}.` : '';
-  if (pv.kind === 'lead') {
-    return `${name}: you would lead ${cargoName(cardSuit(pv.card))}. Everyone else must follow it if they can.${sail}`;
-  }
-  const how = pv.mode === 'trade' ? ` It is a trade: it counts as ${cargoName(pv.ledSuit)}.` : (pv.mode === 'discard' ? ' It is a discard: it cannot win.' : '');
+  const sail = sailHint(pv);
+  if (pv.kind === 'lead') return `${name}: you would lead ${cargoName(cardSuit(pv.card))}. Everyone else must follow it if they can.${sail}`;
+  if (pv.mode === 'discard') return `${name} is a discard: it cannot win.${sail}`;
+  const how = pv.mode === 'trump' ? ' It is a trump.' : '';
   if (pv.wins) {
-    if (pv.final) return `${name} wins the trick${pv.serpents ? ` and ${pv.serpents} serpent${pv.serpents === 1 ? '' : 's'}` : ''}.${how}${sail}`;
+    if (pv.final) return `${name} wins the trick${pv.serpents ? ` and ${serpentsText(pv.serpents)}` : ''}.${how}${sail}`;
     return `${name} would win the trick as it stands; ${pv.remaining} still to play.${how}${sail}`;
   }
   const w = names[pv.winnerSeat];

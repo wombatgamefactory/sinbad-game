@@ -27,8 +27,7 @@
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --gutter: 16px;
   --tw: 54px; /* width of a card in the trick */
-  --pawn-isle: 40px; /* width of a ship pawn on an island (the dhow is wider than tall: height follows) */
-  --pawn-small: 38px; /* the pawn beside a name under a played card */
+  --pawn-isle: 46px; /* width of Sinbad's ship on an island (the dhow is wider than tall: height follows) */
   --hw: min(64px, calc((100vw - 2 * var(--gutter) - 24px - 24px) / 6)); /* width of a card in the hand (6 per row on a phone) */
   color-scheme: light;
 }
@@ -138,10 +137,6 @@ legend { font-weight: 700; padding: 0; margin-bottom: 4px; }
 .how__suits { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0; margin: 6px 0 0; }
 .how__suits li { display: flex; align-items: center; gap: 5px; font-weight: 600; }
 .how__badge { width: 24px; height: 24px; }
-.how__pics { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin: 12px 0 4px; }
-.how__pics figure { margin: 0; width: min(44%, 190px); text-align: center; }
-.how__card { display: block; width: 100%; height: auto; aspect-ratio: 300 / 429; border-radius: 4%; filter: drop-shadow(0 2px 5px rgba(42, 20, 12, 0.4)); }
-.how__pics figcaption { font-size: 0.8rem; color: var(--ink-soft); margin-top: 4px; }
 .how__link { margin-top: 10px; }
 .landing__isles { list-style: none; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .landing__isles li { display: flex; flex-direction: column; gap: 4px; font-weight: 700; }
@@ -186,11 +181,11 @@ legend { font-weight: 700; padding: 0; margin-bottom: 4px; }
 .ring__isle { position: absolute; width: var(--isle-w); transform: translate(-50%, -50%); }
 .ring__isle:has(.is-sailing) { z-index: 6; }
 .ring__centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 44%; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 1px; }
-.ring__loop { width: 26px; height: 26px; color: rgba(243, 227, 195, 0.75); }
-.ring__big { font-family: var(--font-display); font-size: 1.05rem; line-height: 1.1; }
+.ring__big { font-family: var(--font-display); font-size: 1.3rem; line-height: 1.1; }
 .ring__small { font-size: 0.78rem; color: rgba(243, 227, 195, 0.9); }
-.ring__small .led { color: var(--cream); font-weight: 700; }
-.ring__clock { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.06em; color: rgba(243, 227, 195, 0.7); margin-top: 2px; }
+.ring__label { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(243, 227, 195, 0.8); }
+.ring__trumps { display: inline-flex; align-items: center; gap: 6px; }
+.ring__badge { width: 30px; height: 30px; }
 .ring__caption { margin: 6px 0 0; font-size: 0.82rem; color: rgba(243, 227, 195, 0.88); text-align: center; min-height: 1.3em; }
 .ring__caption.is-sail { color: #fff; font-weight: 700; }
 
@@ -202,36 +197,18 @@ legend { font-weight: 700; padding: 0; margin-bottom: 4px; }
 .isle__num { position: absolute; left: -5px; top: -5px; width: 19px; height: 19px; border-radius: 50%; background: var(--cream); color: var(--ink); font: 800 0.72rem/19px var(--font-body); text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
 .isle__cargo { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 3px; padding: 8px 2px 2px; background: linear-gradient(to bottom, transparent, rgba(24, 12, 6, 0.88)); border-radius: 0 0 9px 9px; color: var(--cream); font-size: 0.68rem; line-height: 1.1; }
 .isle__badge { width: 14px; height: 14px; flex: none; }
-.isle__ships { --pawn: var(--pawn-isle); --lift: 15px; --extra: 0px; position: absolute; left: 2px; right: 2px; bottom: calc(var(--lift) + var(--extra)); display: flex; justify-content: center; align-items: flex-end; }
-.isle__next { position: absolute; right: 3px; top: 3px; display: flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end; max-width: 70%; }
-.nextdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--seat); border: 2px solid var(--cream); box-shadow: 0 0 0 1px var(--ink); }
-.nextdot--key { vertical-align: -1px; margin-right: 3px; }
-.isle.is-mine .isle__img { box-shadow: 0 0 0 3px var(--turn), 0 0 14px rgba(19, 154, 148, 0.85); }
-.isle__hold, .isle__go { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); white-space: nowrap; font-size: 0.66rem; font-weight: 800; border-radius: 999px; padding: 1px 7px; background: rgba(251, 244, 226, 0.94); color: var(--ink); }
-.isle__go { display: none; background: var(--turn); color: #fff; }
-button.isle { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-button.isle.is-pickable .isle__img { box-shadow: 0 0 0 3px var(--cream), 0 0 0 5px var(--turn), 0 3px 10px rgba(0, 0, 0, 0.6); animation: beckon 1.6s ease-in-out infinite; }
-button.isle.is-pickable:hover, button.isle.is-pickable:focus-visible, button.isle.is-selected { transform: scale(1.08); z-index: 5; }
-button.isle.is-pickable:hover .isle__go, button.isle.is-pickable:focus-visible .isle__go, button.isle.is-selected .isle__go { display: block; }
-button.isle.is-pickable:hover .isle__hold, button.isle.is-pickable:focus-visible .isle__hold, button.isle.is-selected .isle__hold { display: none; }
-button.isle.is-selected .isle__img { animation: none; box-shadow: 0 0 0 4px var(--gold), 0 3px 10px rgba(0, 0, 0, 0.6); }
-button.isle:focus-visible { outline: none; }
+.isle__ships { --pawn: var(--pawn-isle); --lift: 15px; position: absolute; left: 2px; right: 2px; bottom: var(--lift); display: flex; justify-content: center; align-items: flex-end; min-height: 1px; }
+.isle__need { position: absolute; right: -5px; top: -6px; display: inline-flex; align-items: center; gap: 1px; padding: 1px 5px 1px 6px; border-radius: 999px; background: var(--cream); color: var(--ink); font-size: 0.72rem; font-weight: 800; line-height: 1.25; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.isle__serpent { width: 12px; height: 12px; }
+.isle.is-trumps .isle__img { box-shadow: 0 0 0 4px var(--gold), 0 0 16px rgba(240, 180, 41, 0.75); }
+.isle.is-landing .isle__img { box-shadow: 0 0 0 3px var(--cream), 0 0 0 6px var(--turn), 0 3px 10px rgba(0, 0, 0, 0.6); }
+.isle__go { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); white-space: nowrap; font-size: 0.72rem; font-weight: 800; border-radius: 999px; padding: 1px 8px; background: var(--turn); color: #fff; }
 
-.pawn { position: relative; display: inline-block; width: var(--pawn); aspect-ratio: 256 / 215; margin-left: calc(var(--pawn) * -0.22); flex: none; }
-.pawn:first-child { margin-left: 0; }
+.pawn { position: relative; display: inline-block; width: var(--pawn); aspect-ratio: 256 / 215; flex: none; }
 .pawn .pawn__img, .pawn .shipchip { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7)); }
 .pawn .shipchip { aspect-ratio: auto; border-radius: 40%; }
-/* three or more ships on one island: smaller pawns, wrapped into overlapping rows that stay on the card, above the cargo name
-   (three get 0.7 of the normal pawn, four and five 0.62; the lift keeps the lowest row clear of the label despite the row overlap) */
-.isle__ships[data-n='3'], .isle__ships[data-n='4'], .isle__ships[data-n='5'] { flex-wrap: wrap; --pawn: calc(var(--pawn-isle) * 0.8); --extra: calc(var(--pawn) * 0.3); }
-.isle__ships[data-n='3'] { --pawn: calc(var(--pawn-isle) * 0.7); }
-.isle__ships[data-n='4'], .isle__ships[data-n='5'] { --pawn: calc(var(--pawn-isle) * 0.62); }
-.isle__ships[data-n='3'] .pawn, .isle__ships[data-n='4'] .pawn, .isle__ships[data-n='5'] .pawn { margin-bottom: calc(var(--pawn) * -0.3); }
-.pawn.is-you::after { content: ''; position: absolute; left: 10%; right: 10%; bottom: -5px; height: 4px; border-radius: 2px; background: var(--turn); box-shadow: 0 0 0 1px var(--cream), 0 1px 3px rgba(0, 0, 0, 0.6); }
 .pawn.is-sailing { z-index: 6; }
-.pawn.is-new { animation: dropin 0.45s ease-out; }
-.pawn--small { --pawn: var(--pawn-small); margin-left: 0; }
-.shipchip { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--seat, #333); color: var(--ink); border: 2px solid var(--ink); font-size: 0.7rem; font-weight: 800; }
+.shipchip { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--cream); color: var(--ink); border: 2px solid var(--ink); font-size: 0.7rem; font-weight: 800; }
 .shipimg { width: 22px; height: auto; }
 .ring.is-fresh .ring__isle { animation: islandin 0.5s ease-out both; }
 
@@ -261,9 +238,6 @@ button.isle:focus-visible { outline: none; }
 .seat__cards { display: flex; flex-direction: column; align-items: center; line-height: 1; color: var(--ink-soft); }
 .seat__cardsnum { font-family: var(--font-display); font-weight: 700; font-size: 1rem; color: var(--ink); font-variant-numeric: tabular-nums; }
 .seat__cards small { font-size: 0.55rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 1px; }
-.seat__ship { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 0.78rem; line-height: 1.2; }
-.seat__ship b { font-weight: 800; }
-.seat__shipimg { flex: none; width: 34px; height: auto; }
 
 /* the voyage arithmetic, big: +tricks  -serpents  =  score */
 .calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto minmax(0, 1fr); align-items: end; gap: 2px; background: var(--paper); border-radius: 10px; padding: 4px 6px 3px; }
@@ -301,21 +275,18 @@ span.badge-suit { display: inline-grid; place-items: center; color: #fff; font-s
 .trick__title { font-family: var(--font-display); font-weight: 700; margin: 2px 0 4px; font-size: 1rem; color: var(--ink-2); }
 .tplays { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 8px 6px; padding: 0; margin: 0; flex: 1; align-content: center; }
 .tplay { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-/* every slot is as tall as a card, so a trade laid sideways (wider, shorter) sits level with the rest */
 .tplay__box { position: relative; display: grid; place-items: center; width: var(--tw); height: calc(var(--tw) * 1.43); }
-.tplay.is-sideways .tplay__box { width: calc(var(--tw) * 1.43); }
-.tplay__rot { display: block; width: var(--tw); transition: transform 0.25s ease; }
-.tplay.is-sideways .tplay__rot { transform: rotate(90deg); }
+.tplay__rot { display: block; width: var(--tw); }
 .tplay__slot { display: block; width: var(--tw); aspect-ratio: 300 / 429; border: 2px dashed var(--line); border-radius: 6px; }
 .tplay__who { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 3px; font-size: 0.72rem; font-weight: 700; line-height: 1.1; max-width: calc(var(--tw) * 1.5); }
+.tplay__avatar { width: 28px; height: 28px; border-radius: 50%; }
 .tplay__name { overflow-wrap: anywhere; text-align: center; }
 .tplay__tags { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: calc(var(--tw) * 2); min-height: 1.1em; }
 .mark { display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-size: 0.6rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.03em; padding: 1px 5px; border-radius: 5px; background: var(--paper-2); text-align: center; line-height: 1.2; }
-.mark__badge { width: 12px; height: 12px; }
 .mark--led { background: var(--ink-2); color: #fbf4e2; }
 .mark--wins { background: var(--good); color: #fff; }
-.mark--best { background: var(--gold); color: var(--ink); }
-.mark--trade { background: var(--s-amber); color: var(--ink); }
+.mark--best { background: var(--turn); color: #fff; }
+.mark--trump { background: var(--gold); color: var(--ink); }
 .mark--discard { background: #7a7168; color: #fff; }
 .mark--serpent { background: #5a2e1e; color: #fff; }
 .tplay.is-best .tplay__rot .cardimg { box-shadow: 0 0 0 3px var(--gold); border-radius: 6%; }
@@ -325,7 +296,6 @@ span.badge-suit { display: inline-grid; place-items: center; color: #fff; font-s
 .trick--recap .tplays { opacity: 0.75; }
 .trick__msg { margin: 4px 0 0; text-align: center; min-height: 1.5em; font-size: 0.9rem; color: var(--ink-soft); }
 .trick__msg.is-banner { font-weight: 800; color: var(--ink); }
-.trick__note { margin: 0; text-align: center; min-height: 1.2em; font-size: 0.82rem; font-weight: 700; color: var(--ink-2); }
 body[data-busy='1'] .trick { cursor: pointer; }
 
 /* ---------- the hand ---------- */
@@ -333,16 +303,15 @@ body[data-busy='1'] .trick { cursor: pointer; }
 .handbox.is-turn { border-color: var(--turn); box-shadow: 0 0 0 3px rgba(19, 154, 148, 0.7); }
 .handbox__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px 16px; margin: 0 0 8px; }
 .handbox__head .handbox__title { margin: 0; }
-.youisle { --cg: var(--ink-2); display: inline-flex; align-items: center; gap: 9px; margin: 0; padding: 4px 16px 4px 10px; border-radius: 999px; font-size: 1.2rem; font-weight: 800; line-height: 1.2; background: color-mix(in srgb, var(--cg) 28%, var(--card)); border: 2px solid var(--cg); color: var(--ink); }
-.youisle--none { --cg: var(--line); background: var(--paper); color: var(--ink-soft); font-weight: 700; font-size: 1.05rem; padding-left: 16px; }
-.youisle--spice { --cg: var(--s-spice); } .youisle--amber { --cg: var(--s-amber); } .youisle--silk { --cg: var(--s-silk); } .youisle--pearls { --cg: var(--s-pearls); }
-.youisle .youisle__ship { width: 42px; height: auto; flex: none; }
-.youisle__txt { font-weight: 700; }
-.youisle__badge { width: 26px; height: 26px; flex: none; }
-@media (max-width: 759px) { .handbox__head { flex-direction: column; align-items: flex-start; gap: 4px; } .youisle { font-size: 1.15rem; } }
-.youisle.is-changed { animation: youisleflash 1.1s ease-out; }
-@keyframes youisleflash { 0% { box-shadow: 0 0 0 0 var(--cg), 0 0 0 4px var(--cream); transform: scale(1.12); } 100% { box-shadow: 0 0 0 0 transparent; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .youisle.is-changed { animation: none; } }
+.trumpchip { --cg: var(--ink-2); display: inline-flex; align-items: center; gap: 9px; margin: 0; padding: 4px 16px 4px 10px; border-radius: 999px; font-size: 1.2rem; font-weight: 800; line-height: 1.2; background: color-mix(in srgb, var(--cg) 28%, var(--card)); border: 2px solid var(--cg); color: var(--ink); }
+.trumpchip--spice { --cg: var(--s-spice); } .trumpchip--amber { --cg: var(--s-amber); } .trumpchip--silk { --cg: var(--s-silk); } .trumpchip--pearls { --cg: var(--s-pearls); }
+.trumpchip .trumpchip__ship { width: 42px; height: auto; flex: none; }
+.trumpchip__txt { font-weight: 700; }
+.trumpchip__badge { width: 26px; height: 26px; flex: none; }
+@media (max-width: 759px) { .handbox__head { flex-direction: column; align-items: flex-start; gap: 4px; } .trumpchip { font-size: 1.15rem; } }
+.trumpchip.is-changed { animation: trumpchipflash 1.1s ease-out; }
+@keyframes trumpchipflash { 0% { box-shadow: 0 0 0 0 var(--cg), 0 0 0 4px var(--cream); transform: scale(1.12); } 100% { box-shadow: 0 0 0 0 transparent; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .trumpchip.is-changed { animation: none; } }
 .handbox__title { font-family: var(--font-display); font-weight: 700; margin: 0 0 6px; }
 .handbox__title span { font-family: var(--font-body); font-weight: 400; font-size: 0.8rem; color: var(--ink-soft); margin-left: 6px; }
 .handbox__back { width: 50px; }
@@ -353,32 +322,23 @@ body[data-busy='1'] .trick { cursor: pointer; }
 .card.is-blocked { cursor: not-allowed; }
 .card.is-blocked .cardimg { filter: grayscale(0.9) brightness(0.62); opacity: 0.7; }
 .card.is-wait { cursor: default; }
-.card.is-trade .cardimg { box-shadow: 0 0 0 3px var(--s-amber); border-radius: 6%; }
-.card__tag { position: absolute; left: 50%; top: -9px; transform: translateX(-50%); background: var(--s-amber); color: var(--ink); font-size: 0.58rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em; border-radius: 5px; padding: 0 5px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
+.card__tag { position: absolute; left: 50%; top: -9px; transform: translateX(-50%); background: var(--gold); color: var(--ink); font-size: 0.58rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em; border-radius: 5px; padding: 0 5px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
 .card__hint { position: absolute; right: -3px; bottom: -3px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8rem; font-weight: 900; line-height: 1; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
 .card__hint.is-win { background: var(--good); color: #fff; }
 .card__hint.is-lose { background: #6b6b6b; color: #fff; }
-.legend { font-size: 0.82rem; color: var(--ink-soft); margin: 8px 0 2px; }
 .preview { min-height: 2.9em; margin: 4px 0 0; font-weight: 600; color: var(--ink-soft); }
 .preview--on { color: var(--ink); }
+/* room for the longest hint: if the line grew, the page would move under the pointer and the hint would flicker */
+@media (max-width: 759px) { .preview { min-height: 7.3em; } }
 .note { margin: 0; color: var(--bad); font-weight: 700; min-height: 1.3em; }
 
-/* the forced-trade moment, and the mooring step */
+/* what the led cargo and the trumps mean for this hand */
 .situation { display: flex; gap: 10px; align-items: center; background: #fff0c9; border: 2px solid var(--gold); border-radius: 12px; padding: 8px 12px; margin: 2px 0 8px; }
 .situation p { margin: 0 0 3px; }
 .situation__title { font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; color: var(--ink-2); }
 .situation__tip { font-weight: 700; font-size: 0.9rem; }
-.situation__isle { flex: none; width: 84px; }
-.situation__img, .situation__isle .asset-chip { display: block; width: 100%; height: auto; aspect-ratio: 480 / 335; border-radius: 8px; box-shadow: 0 0 0 2px var(--ink-2); }
-.situation--trade { background: #ffe9a6; border-color: var(--s-amber); border-width: 3px; }
-.situation--follow, .situation--discard { background: var(--paper); border-color: var(--line); }
+.situation--follow { background: var(--paper); border-color: var(--line); }
 .situation--lead { background: var(--paper); border: 2px solid var(--line); border-radius: 12px; padding: 6px 12px; margin: 2px 0 8px; }
-.decision { background: #fff0c9; border: 2px solid var(--gold); border-radius: 12px; padding: 8px 12px 10px; margin-bottom: 10px; }
-.decision__title { margin: 0 0 4px; font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; color: var(--ink-2); }
-.decision__text { margin: 0 0 6px; }
-.decision__hold { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0; margin: 0; }
-.decision__hold li { display: flex; align-items: center; gap: 4px; }
-.decision__badge { width: 22px; height: 22px; }
 
 /* score pad and log */
 .side .panel { padding: 6px 12px 10px; margin-bottom: 10px; }
@@ -394,6 +354,7 @@ body[data-busy='1'] .trick { cursor: pointer; }
 .pad tfoot th, .pad tfoot td { font-family: var(--font-display); font-weight: 700; border-bottom: 0; border-top: 2px solid var(--ink-2); }
 .log__list { list-style: none; padding: 0; margin: 0; max-height: 320px; overflow-y: auto; font-size: 0.88rem; }
 .log__item { padding: 5px 0; border-bottom: 1px solid var(--line); }
+.log__item--sail { color: var(--turn); font-weight: 700; }
 .log__item--hand { font-weight: 700; color: var(--ink-2); }
 
 /* overlays */
@@ -449,8 +410,6 @@ body[data-busy='1'] .trick { cursor: pointer; }
 /* ---------- animation (all of it off under reduced motion) ---------- */
 @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
 @keyframes bump { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.3); } }
-@keyframes beckon { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.18); } }
-@keyframes dropin { 0% { transform: translateY(-16px) scale(1.5); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @keyframes islandin { 0% { transform: translate(-50%, -50%) scale(0.6); opacity: 0; } 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
 .fx-bump { animation: bump 0.55s ease-out; }
 @media (prefers-reduced-motion: reduce) {
@@ -470,18 +429,19 @@ body[data-busy='1'] .trick { cursor: pointer; }
   .how__cards { grid-template-columns: 1.4fr 1fr; }
 }
 @media (min-width: 760px) {
-  :root { --tw: 62px; --pawn-isle: 56px; --pawn-small: 50px; }
+  :root { --tw: 62px; --pawn-isle: 66px; }
   .table__ring { max-width: 560px; width: 100%; margin: 0 auto; }
   .table { padding: 14px; gap: 12px; }
   .ring__stage { aspect-ratio: 1.3 / 1; --isle-w: 22%; }
-  .ring__big { font-size: 1.3rem; }
-  .ring__loop { width: 32px; height: 32px; }
+  .ring__big { font-size: 1.7rem; }
   .isle__cargo { font-size: 0.78rem; padding-top: 12px; }
   .isle__badge { width: 17px; height: 17px; }
   .isle__ships { --lift: 19px; }
   .isle__num { width: 22px; height: 22px; font-size: 0.8rem; line-height: 22px; }
-  .nextdot { width: 12px; height: 12px; }
-  .isle__hold, .isle__go { font-size: 0.74rem; top: 30%; }
+  .isle__need { font-size: 0.86rem; padding: 2px 7px; }
+  .isle__serpent { width: 15px; height: 15px; }
+  .isle__go { font-size: 0.8rem; }
+  .ring__badge { width: 40px; height: 40px; }
   .ring__arrow { width: 20px; height: 20px; }
   .table__seats { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
   .seat { padding: 8px 10px 10px; gap: 5px; }
@@ -525,13 +485,10 @@ body[data-busy='1'] .trick { cursor: pointer; }
   .seat__cards small { display: none; }
   .calc__part b { font-size: 1.55rem; }
   .calc__part--score b { font-size: 1.9rem; }
-  .situation__isle { width: 64px; }
   .tplay__tags { max-width: calc(var(--tw) * 1.6); }
   .isle__cargo b { font-size: 0.64rem; }
-  .ring__big { font-size: 0.95rem; }
+  .ring__big { font-size: 1.2rem; }
   .ring__small { font-size: 0.72rem; }
-  .ring__clock { font-size: 0.58rem; }
-  .ring__loop { display: none; }
   .bug-button { width: 28px; height: 28px; right: 4px; bottom: 4px; font-size: 0.8rem; }
 }
 
