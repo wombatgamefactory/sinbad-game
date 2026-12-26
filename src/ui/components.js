@@ -8,13 +8,15 @@
 //        ui, log, state (read-only: handLog, result, params), frame (the playback frame or null) }
 // `vm.shown` is the seat whose hand is on screen (the viewer, "you"); null when no hand is shown.
 
-import { SUIT_NAMES, cardSuit, cardName, cardSerpents, trickWinner, trickSerpents, sailTarget } from '../engine/index.js';
-import { esc, img, cardImg, cardBackImg, badgeImg, avatarId, islandImg, shipImg } from './assets.js';
+import { SUIT_NAMES, cardSuit, cardName, cardSerpents, trickWinner, trickSerpents, sailTarget, prizeOf } from '../engine/index.js';
+import { esc, img, cardImg, cardBackImg, badgeImg, avatarId, islandImg, shipImg, cubeSvg, cubeStackSvg } from './assets.js';
 import { turnPrompt, waitingText, winnerBanner, tiebreakText, playSituation, situationText, serpentsText, signed } from './text.js';
 
 export { esc };
 
 const youName = (n) => n === 'You';
+/** '2 silver, 1 gold' / 'no cubes'. */
+const cubesText = (silver, gold) => [silver ? `${silver} silver` : '', gold ? `${gold} gold` : ''].filter(Boolean).join(', ') || 'no cubes';
 const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
 
 export function typeLabel(type) {
@@ -53,6 +55,17 @@ function arrowsHtml(n) {
   return out;
 }
 
+const CUBE_NAMES = { silver: 'Silver', gold: 'Gold' };
+
+/** The cube the trick is for, with what it scores: "[cube] Silver +1", or "No cube". */
+function prizeHtml(b) {
+  const k = prizeOf(b);
+  return k ? `${cubeSvg(k, 'prize__cube')}<b>${CUBE_NAMES[k]}</b> <span class="prize__pts">+${b.cubePoints[k]}</span>` : '<b>No cube</b>';
+}
+
+/** The cubes on an island, for a screen reader. */
+const cubesLabel = (stack) => (stack.length === 2 ? ` A ${stack[1]} cube on a ${stack[0]} one.` : stack.length ? ` A ${stack[0]} cube.` : ' No cubes left.');
+
 function ringCentreHtml(vm) {
   const b = vm.board;
   let big;
@@ -65,7 +78,7 @@ function ringCentreHtml(vm) {
     big = `<span class="ring__trumps" data-cargo="${cargo}">${badgeImg(cargo, 'ring__badge')}${esc(SUIT_NAMES[cargo])}</span>`;
     small = `Trick ${Math.min(n, b.handSize)} of ${b.handSize}`;
   }
-  return `<div class="ring__centre">${b.phase === 'over' ? '' : '<span class="ring__label">Trumps</span>'}<b class="ring__big">${big}</b><span class="ring__small">${small}</span></div>`;
+  return `<div class="ring__centre">${b.phase === 'over' ? '' : '<span class="ring__label">Trumps</span>'}<b class="ring__big">${big}</b>${b.phase === 'over' || !b.cubesOn ? '' : `<span class="ring__prize" data-prize="${prizeOf(b) || 'none'}">${prizeHtml(b)}</span>`}<span class="ring__small">${small}</span></div>`;
 }
 
 /** Serpents in the trick on the table, and the island they would take Sinbad to (null with no trick or none). */
@@ -95,11 +108,13 @@ export function ringHtml(vm) {
     let label = `Island ${i + 1}, ${SUIT_NAMES[cargo]}.`;
     if (here) label += over ? ' Sinbad is here.' : ` Sinbad is here: ${SUIT_NAMES[cargo]} is trumps.`;
     else if (!over) label += ` ${serpentsText(ahead)} would bring Sinbad here.${isLanding ? ' As the trick stands, he sails here next.' : ''}`;
+    if (b.cubesOn) label += cubesLabel(b.cubes[i]);
     const mark = !here && !over && (ahead <= MARKS_AHEAD || isLanding)
       ? `<span class="isle__need" title="${esc(`${serpentsText(ahead)} in the trick would bring Sinbad here`)}" aria-hidden="true">${ahead}${img('serpent-black', { cls: 'isle__serpent', alt: '', label: '', w: 18, h: 18, fallback: '&#167;' })}</span>` : '';
     const inner = `${islandImg(b.islandFaces[i], 'isle__img')}
         <span class="isle__num" aria-hidden="true">${i + 1}</span>
         ${mark}
+        ${cubeStackSvg(b.cubes[i], 'isle__cubes')}
         <span class="isle__ships">${here ? `<span class="pawn" id="ship">${shipImg('pawn__img')}</span>` : ''}</span>
         <span class="isle__cargo" aria-hidden="true">${badgeImg(cargo, 'isle__badge')}<b>${esc(SUIT_NAMES[cargo])}</b></span>
         ${isLanding ? '<span class="isle__go" aria-hidden="true">Next?</span>' : ''}`;
@@ -109,7 +124,7 @@ export function ringHtml(vm) {
   let sailing = false;
   if (vm.frame && vm.frame.kind === 'sail' && vm.frame.log) { caption = vm.frame.log; sailing = true; }
   else if (over) caption = '';
-  else if (land) caption = `${serpentsText(land.serpents)} in the trick: Sinbad ${b.trick.done ? 'sails' : 'would sail'} to island ${land.island + 1} (${SUIT_NAMES[b.ring[land.island]]})${b.trick.done ? '' : ' as it stands'}.`;
+  else if (land) caption = `${serpentsText(land.serpents)} in the trick: Sinbad ${b.trick.done ? 'sails' : 'would sail'} to island ${land.island + 1} (${SUIT_NAMES[b.ring[land.island]]})${b.trick.done ? '' : ' as it stands'}${b.cubesOn ? `. Next prize: ${b.cubes[land.island].length ? `a ${prizeOf({ cubes: b.cubes, ship: land.island })}` : 'no cube'}` : ''}.`;
   return `<div class="ring${b.fx && b.fx.ring ? ' is-fresh' : ''}" aria-label="The ring of eight islands, clockwise from island 1">
     <div class="ring__stage"><span class="ring__track" aria-hidden="true"></span>${arrowsHtml(b.ring.length)}${ringCentreHtml(vm)}<ol class="ring__list">${items}</ol></div>
     <p class="ring__caption${sailing ? ' is-sail' : ''}" id="ring-caption">${esc(caption)}</p></div>`;
@@ -132,7 +147,10 @@ export function seatHtml(vm, s) {
   const sp = b.serpentsTaken[s];
   const trickScore = t * b.trickPoints;
   const serpentScore = sp * b.serpentPoints;
-  const voyagePts = trickScore + serpentScore;
+  const cubes = b.cubesTaken[s];
+  const cubeScore = cubes.reduce((a, k) => a + b.cubePoints[k], 0);
+  const cubeWords = cubesText(cubes.filter((k) => k === 'silver').length, cubes.filter((k) => k === 'gold').length);
+  const voyagePts = trickScore + cubeScore + serpentScore;
   const minus = (n) => signed(n); // 0 shows as 0, never -0
   return `<article class="seat${toAct ? ' is-turn' : ''}${winning ? ' is-winning' : ''}${vm.shown === s ? ' is-you' : ''}" data-seat="${s}" aria-label="${esc(name)}">
     <header class="seat__head">
@@ -141,12 +159,14 @@ export function seatHtml(vm, s) {
       <div class="seat__cards" title="Cards in hand" aria-label="${plural(cards, 'card', 'cards')} in hand"><b class="seat__cardsnum" data-cards="${s}">${cards}</b><small>in hand</small></div>
     </header>
     <div class="seat__tags">${tags.join('')}</div>
-    <div class="calc" role="group" aria-label="${esc(`${name}, this voyage so far: ${plural(t, 'trick', 'tricks')}, ${plural(sp, 'serpent', 'serpents')}, ${plural(voyagePts, 'point', 'points')}`)}">
+    <div class="calc${b.cubesOn ? ' calc--cubes' : ''}" role="group" aria-label="${esc(`${name}, this voyage so far: ${plural(t, 'trick', 'tricks')}, ${b.cubesOn ? `${cubeWords}, ` : ''}${plural(sp, 'serpent', 'serpents')}, ${plural(voyagePts, 'point', 'points')}`)}">
       <span class="calc__part calc__part--tricks${b.trickPoints ? '' : ' is-off'}${b.fx && b.fx.won === s ? ' fx-bump' : ''}" title="${b.trickPoints ? `${plural(t, 'trick', 'tricks')} won this voyage, +${b.trickPoints} each` : `${plural(t, 'trick', 'tricks')} won: tricks score nothing in this game`}"><b>+${trickScore}</b><i>${t === 1 ? 'trick' : 'tricks'}</i></span>
+      ${b.cubesOn ? `<span class="calc__part calc__part--cubes${b.fx && b.fx.cube === s ? ' fx-bump' : ''}" title="${esc(`Cubes: ${cubeWords} (silver +${b.cubePoints.silver}, gold +${b.cubePoints.gold})`)}" data-cubes="${s}"><b>+${cubeScore}</b><i>${cubes.length === 1 ? 'cube' : 'cubes'}</i></span>` : ''}
       <span class="calc__part calc__part--serpents${b.fx && b.fx.serpents === s ? ' fx-bump' : ''}" title="${plural(sp, 'serpent', 'serpents')} on your face-up cards, ${b.serpentPoints} each" data-serpents="${s}"><b>${minus(serpentScore)}</b><i>${sp === 1 ? 'serpent' : 'serpents'}</i></span>
       <span class="calc__eq" aria-hidden="true">=</span>
       <span class="calc__part calc__part--score" title="This voyage so far"><b>${voyagePts}</b><i>voyage</i></span>
     </div>
+    ${cubes.length ? `<div class="seat__cubes" role="img" aria-label="${esc(`Cubes won: ${cubeWords}`)}">${cubes.map((k) => cubeSvg(k)).join('')}</div>` : ''}
     ${row ? `<div class="seat__serpents" aria-label="Face-up serpent cards">${row}</div>` : ''}
     <footer class="seat__total" title="Total over finished voyages">Total <b>${b.totals[s]}</b></footer>
   </article>`;
@@ -231,7 +251,7 @@ export function trickHtml(vm) {
   else title = `Trick ${live.n} of ${b.handSize}`;
   let banner = b.banner;
   if (!banner && live && live.done) banner = { winner: live.winner, card: live.winningCard, mode: live.winningMode };
-  if (!banner && recap && b.last.event) banner = { winner: b.last.event.winner, card: b.last.event.card, mode: b.last.event.mode, serpents: b.last.event.serpents };
+  if (!banner && recap && b.last.event) banner = { winner: b.last.event.winner, card: b.last.event.card, mode: b.last.event.mode, serpents: b.last.event.serpents, cube: b.last.event.cube };
   let msg = '';
   if (banner) msg = winnerBanner(banner, names);
   else if (live && best) {
@@ -291,6 +311,14 @@ export function trumpChipHtml(vm) {
   return `<p class="trumpchip trumpchip--${cargo}" data-island="${b.ship}" data-cargo="${cargo}" aria-label="${esc(`${SUIT_NAMES[cargo]} is trumps`)}">${shipImg('trumpchip__ship')}<span class="trumpchip__txt">Trumps</span>${badgeImg(cargo, 'trumpchip__badge')}<b>${esc(SUIT_NAMES[cargo])}</b></p>`;
 }
 
+/** What this trick is for, beside the trumps chip. */
+export function prizeChipHtml(vm) {
+  const b = vm.board;
+  if (!b.cubesOn || b.phase === 'over') return '';
+  const k = prizeOf(b);
+  return `<p class="trumpchip prizechip" data-prize="${k || 'none'}" aria-label="${esc(k ? `This trick is for a ${k} cube, worth ${b.cubePoints[k]}` : 'No cubes left on this island')}"><span class="trumpchip__txt">Prize</span>${prizeHtml(b)}</p>`;
+}
+
 export function handBoxHtml(vm) {
   const who = vm.humanSeats.length > 1 ? `${esc(vm.names[vm.shown])}'s hand` : 'Your hand';
   if (vm.hand === null) {
@@ -302,7 +330,7 @@ export function handBoxHtml(vm) {
   const title = `${who} <span>sorted by cargo</span>`;
   return `<div class="handbox${vm.myTurn ? ' is-turn' : ''}">
     ${playing ? situationHtml(vm) : ''}
-    <div class="handbox__head">${trumpChipHtml(vm)}<p class="handbox__title">${title}</p></div>
+    <div class="handbox__head">${trumpChipHtml(vm)}${prizeChipHtml(vm)}<p class="handbox__title">${title}</p></div>
     <div class="hand-wrap">${handHtml(vm)}</div>
     <p class="preview" id="preview" aria-live="polite"></p>
     <p class="note" id="note" role="status">${esc(vm.ui.note || '')}</p>
@@ -320,9 +348,9 @@ export function padHtml(vm) {
   for (let h = 0; h < b.handsPerGame; h++) {
     if (h < log.length && (h < b.handNo || b.phase === 'over')) {
       const rec = log[h];
-      rows.push(`<tr><th scope="row">Voyage ${h + 1}</th>${rec.scores.map((x, s) => `<td title="${esc(`${plural(rec.tricksWon[s], 'trick', 'tricks')}, ${plural(rec.serpentsTaken[s], 'serpent', 'serpents')}`)}">${x}</td>`).join('')}</tr>`);
+      rows.push(`<tr><th scope="row">Voyage ${h + 1}</th>${rec.scores.map((x, s) => `<td title="${esc(`${plural(rec.tricksWon[s], 'trick', 'tricks')}, ${b.cubesOn ? `${cubesText(rec.silverTaken[s], rec.goldTaken[s])}, ` : ''}${plural(rec.serpentsTaken[s], 'serpent', 'serpents')}`)}">${x}</td>`).join('')}</tr>`);
     } else if (h === b.handNo && b.phase !== 'over') {
-      rows.push(`<tr class="is-now"><th scope="row">Voyage ${h + 1} <small>so far</small></th>${names.map((_, s) => `<td title="Tricks and serpents so far">${b.tricksWon[s] * b.trickPoints + b.serpentsTaken[s] * b.serpentPoints}</td>`).join('')}</tr>`);
+      rows.push(`<tr class="is-now"><th scope="row">Voyage ${h + 1} <small>so far</small></th>${names.map((_, s) => `<td title="So far">${b.tricksWon[s] * b.trickPoints + b.cubesTaken[s].reduce((a, k) => a + b.cubePoints[k], 0) + b.serpentsTaken[s] * b.serpentPoints}</td>`).join('')}</tr>`);
     } else {
       rows.push(`<tr class="is-todo"><th scope="row">Voyage ${h + 1}</th>${names.map(() => '<td>&middot;</td>').join('')}</tr>`);
     }
@@ -362,31 +390,35 @@ export function coverHtml(vm, seat) {
   </div>`;
 }
 
-/** The reckoning at the end of a voyage (R5.7): +tricks, -serpents, = score, and the running total. */
+/** The reckoning at the end of a voyage (R5.7): +tricks, +cubes, -serpents, = score, and the running total. */
 export function handSummaryHtml(vm, modal) {
   const ev = modal.event;
   const names = vm.names;
   const last = vm.state.phase === 'over' && modal.handNo === vm.state.handLog.length - 1;
   const tp = vm.board.trickPoints;
   const sp = vm.board.serpentPoints;
-  const lines = ev.lines || ev.scores.map((x, s) => ({ tricks: ev.tricksWon[s], serpents: (ev.serpentsTaken || [])[s] || 0, trickScore: ev.tricksWon[s] * tp, serpentScore: (((ev.serpentsTaken || [])[s]) || 0) * sp, score: x, total: ev.totals[s] }));
+  const cp = vm.board.cubePoints;
+  const on = vm.board.cubesOn;
+  const lines = ev.lines || ev.scores.map((x, s) => ({ tricks: ev.tricksWon[s], silver: 0, gold: 0, cubeScore: 0, serpents: (ev.serpentsTaken || [])[s] || 0, trickScore: ev.tricksWon[s] * tp, serpentScore: (((ev.serpentsTaken || [])[s]) || 0) * sp, score: x, total: ev.totals[s] }));
   const top = Math.max(...ev.scores);
   const minus = (n) => signed(n); // 0 shows as 0, never -0
   const rows = names.map((n, s) => `<tr${ev.scores[s] === top ? ' class="is-top"' : ''}>
     <th scope="row"><span class="who">${avatar(s, 'pad__avatar')}<span>${esc(n)}</span></span></th>
     <td class="num num--tricks" title="${esc(plural(lines[s].tricks, 'trick', 'tricks'))}"><b>+${lines[s].trickScore}</b><small>${plural(lines[s].tricks, 'trick', 'tricks')}</small></td>
+    ${on ? `<td class="num num--cubes" title="${esc(cubesText(lines[s].silver, lines[s].gold))}"><b>+${lines[s].cubeScore}</b><small aria-label="${esc(cubesText(lines[s].silver, lines[s].gold))}">${lines[s].silver}${cubeSvg('silver')} ${lines[s].gold}${cubeSvg('gold')}</small></td>` : ''}
     <td class="num num--serpents" title="${esc(plural(lines[s].serpents, 'serpent', 'serpents'))}"><b>${minus(lines[s].serpentScore)}</b><small>${plural(lines[s].serpents, 'serpent', 'serpents')}</small></td>
     <td class="num num--score"><b>${ev.scores[s]}</b></td>
     <td class="num num--total">${ev.totals[s]}</td></tr>`).join('');
   const title = `Voyage ${modal.handNo + 1} of ${vm.board.handsPerGame} is over`;
-  const note = tp ? `Score = +${tp} for each trick won and ${signed(sp)} for each serpent on your face-up cards. Scores can go below zero.` : `Serpents only: ${signed(sp)} for each serpent on your face-up cards; tricks score nothing.`;
+  const plus = [tp ? `+${tp} for each trick won` : '', on ? `+${cp.silver} for each silver cube, +${cp.gold} for each gold` : ''].filter(Boolean).join(', ');
+  const note = `Score = ${plus ? `${plus} and ` : ''}${signed(sp)} for each serpent on your face-up cards.${tp ? '' : ' Tricks score nothing.'} Scores can go below zero.`;
   // The pad up to and including this voyage, from the event (the live state may already be on the next one).
   const prior = vm.state.handLog.slice(0, modal.handNo);
   const padRows = [...prior.map((r, i) => `<tr><th scope="row">Voyage ${i + 1}</th>${r.scores.map((x) => `<td>${x}</td>`).join('')}</tr>`), `<tr class="is-now"><th scope="row">Voyage ${modal.handNo + 1}</th>${ev.scores.map((x) => `<td>${x}</td>`).join('')}</tr>`].join('');
   return `<div class="overlay" data-overlay="hand"><div class="end end--hand" role="dialog" aria-modal="true" aria-labelledby="hand-title">
     <p class="end__kicker">The reckoning</p>
     <h2 id="hand-title">${esc(title)}</h2>
-    <div class="table-wrap"><table class="summary"><thead><tr><th scope="col">Player</th><th scope="col" title="Tricks won this voyage">${tp ? `Tricks <em>+${tp} each</em>` : 'Tricks <em>score nothing</em>'}</th><th scope="col" title="Serpents taken this voyage">Serpents <em>${signed(sp)} each</em></th><th scope="col">Voyage score</th><th scope="col">Total</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="table-wrap"><table class="summary"><thead><tr><th scope="col">Player</th><th scope="col" title="Tricks won this voyage">${tp ? `Tricks <em>+${tp} each</em>` : 'Tricks <em>score nothing</em>'}</th>${on ? '<th scope="col" title="Cubes won this voyage">Cubes <em>silver, gold</em></th>' : ''}<th scope="col" title="Serpents taken this voyage">Serpents <em>${signed(sp)} each</em></th><th scope="col">Voyage score</th><th scope="col">Total</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="end__note">${esc(note)}</p>
     <details class="panel panel--pad"><summary>Score pad</summary><table class="pad pad--end"><thead><tr><th></th>${names.map((n) => `<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>${padRows}</tbody><tfoot><tr><th>Total</th>${ev.totals.map((t) => `<td>${t}</td>`).join('')}</tr></tfoot></table></details>
     <div class="end__buttons"><button type="button" class="btn btn--primary btn--big" data-action="continue" id="continue">${last ? 'See the final result' : 'Lay the next ring'}</button></div>

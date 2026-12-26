@@ -123,6 +123,26 @@ export function islandImg(face, cls = '') {
   return img(face, { cls: `islandimg ${cls}`.trim(), alt: `${SUIT_NAMES[cargo]} island`, label: SUIT_NAMES[cargo], w: 480, h: 335 });
 }
 
+/** The two cubes: face colours (top, left, right) and edge. Same drawing as the rule book's. */
+const CUBE_COLOURS = { silver: ['#f3f6f8', '#c3ccd4', '#93a0ac', '#4a535c'], gold: ['#ffe596', '#e9b233', '#b87f12', '#64430a'] };
+const cubeShape = (kind, dy = 0) => {
+  const [top, left, right, edge] = CUBE_COLOURS[kind];
+  const pts = (list) => list.map(([x, y]) => `${x},${y + dy}`).join(' ');
+  return `<g stroke="${edge}" stroke-width="1" stroke-linejoin="round"><polygon fill="${top}" points="${pts([[12, 1], [23, 7], [12, 13], [1, 7]])}"/><polygon fill="${left}" points="${pts([[1, 7], [12, 13], [12, 26], [1, 20]])}"/><polygon fill="${right}" points="${pts([[23, 7], [12, 13], [12, 26], [23, 20]])}"/></g>`;
+};
+
+/** One cube ('silver' | 'gold'), decorative: the words next to it carry the meaning. */
+export function cubeSvg(kind, cls = '') {
+  return `<svg class="cube cube--${kind} ${esc(cls)}" viewBox="0 0 24 27" aria-hidden="true" focusable="false">${cubeShape(kind)}</svg>`;
+}
+
+/** The cubes left on an island, bottom first; '' when there are none. */
+export function cubeStackSvg(stack, cls = '') {
+  if (!stack.length) return '';
+  const h = 27 + 13 * (stack.length - 1);
+  return `<svg class="cube cubestack ${esc(cls)}" data-cubes="${stack.join('-')}" style="aspect-ratio:24/${h}" viewBox="0 0 24 ${h}" aria-hidden="true" focusable="false">${stack.map((k, i) => cubeShape(k, 13 * (stack.length - 1 - i))).join('')}</svg>`;
+}
+
 /** Sinbad's ship. */
 export function shipImg(cls = '') {
   return img(SHIP_ID, { cls: `shipimg ${cls}`.trim(), alt: '', label: "Sinbad's ship", w: 256, h: 215, fallback: `<span class="shipchip ${esc(cls)}" aria-hidden="true">&#9973;</span>` });

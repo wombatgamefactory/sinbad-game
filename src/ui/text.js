@@ -5,12 +5,18 @@
 // A seat called "You" gets second-person verbs ("You led", "your hand"). Islands are numbered 1 to 8
 // for players. Plain English: a player should never need the rule book to read the log.
 
-import { SUIT_NAMES, cardSuit, cardName, legalActionsFromView } from '../engine/index.js';
+import { SUIT_NAMES, cardSuit, cardName, legalActionsFromView, prizeOf } from '../engine/index.js';
 
 const isYou = (name) => name === 'You';
 
 /** A score part with its sign: +3, 0 and the typographic minus for -2. */
 export const signed = (x) => (x > 0 ? `+${x}` : (x < 0 ? `−${-x}` : '0'));
+
+/** 'a, b and c'. */
+const listed = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+
+/** What a winner takes besides the cards: ['the silver', '2 serpents']. */
+const spoils = ({ cube, serpents }) => [cube ? `the ${cube}` : '', serpents ? serpentsText(serpents) : ''].filter(Boolean);
 
 /** 'Sam' -> "Sam's", 'You' -> 'your'. */
 export function poss(name) {
@@ -52,16 +58,17 @@ export function trickSentence(trick, ev, names) {
     if (win) clause += ` and ${v(who, 'wins')}`;
     return clause;
   });
-  const tail = ev.serpents ? ` ${names[ev.winner]} ${v(names[ev.winner], 'takes')} ${ev.serpents} serpent${ev.serpents === 1 ? '' : 's'}.` : '';
+  const got = spoils(ev);
+  const tail = got.length ? ` ${names[ev.winner]} ${v(names[ev.winner], 'takes')} ${listed(got)}.` : '';
   return `${parts.join('; ')}.${tail}`;
 }
 
-/** The short banner under the trick: "Sam wins with Silk 9 (a trump), taking 2 serpents". */
+/** The short banner under the trick: "Sam wins with Silk 9 (a trump), taking the silver and 2 serpents". */
 export function winnerBanner(banner, names) {
   const who = names[banner.winner];
   const how = banner.mode === 'trump' ? ' (a trump)' : '';
-  const serp = banner.serpents ? `, taking ${serpentsText(banner.serpents)}` : '';
-  return `${who} ${v(who, 'wins')} with ${cardName(banner.card)}${how}${serp}`;
+  const got = spoils(banner);
+  return `${who} ${v(who, 'wins')} with ${cardName(banner.card)}${how}${got.length ? `, taking ${listed(got)}` : ''}`;
 }
 
 /** "1 serpent" / "3 serpents". */
@@ -75,7 +82,7 @@ export const serpentsText = (k) => `${k} serpent${k === 1 ? '' : 's'}`;
 export function playSituation(view) {
   if (!view || view.phase !== 'play') return null;
   const led = view.trick ? view.trick.ledSuit : null;
-  if (led === null || led === undefined) return { kind: 'lead', trumps: view.trumps };
+  if (led === null || led === undefined) return { kind: 'lead', trumps: view.trumps, prize: prizeOf(view), cubesOn: view.params.cubeStack.length > 0 };
   const cards = legalActionsFromView(view).map((a) => a.card);
   const base = { led, trumps: view.trick.trumps, count: cards.length, cards };
   if (cards.some((c) => cardSuit(c) === led)) return { kind: 'follow', ...base };
@@ -86,7 +93,7 @@ export function playSituation(view) {
 export function turnPrompt(view) {
   const sit = playSituation(view);
   if (!sit) return '';
-  if (sit.kind === 'lead') return `You lead. Play any card: everyone else must follow its cargo if they can. ${cargoName(sit.trumps)} is trumps.`;
+  if (sit.kind === 'lead') return `You lead${sit.prize ? `, for a ${sit.prize} cube` : (sit.cubesOn ? '. No cubes are left here' : '')}. Play any card: everyone else must follow its cargo if they can. ${cargoName(sit.trumps)} is trumps.`;
   const only = sit.count === 1;
   if (sit.kind === 'follow') return only ? `${ledText(sit.led)}. ${cardName(sit.cards[0])} is the only card you can play.` : `${ledText(sit.led)}. You hold ${cargoName(sit.led)}, so you must follow.`;
   if (only) return `${ledText(sit.led)} and you have none. ${cardName(sit.cards[0])} is your last card.`;
@@ -132,11 +139,12 @@ export const points = (k) => `${k} point${k === 1 ? '' : 's'}`;
 
 /** Where Sinbad goes after the trick, for a previewCard() result: '' while there is no serpent in it. */
 function sailHint(pv) {
-  if (!pv.serpents) return pv.final ? ` No serpents, so ${cargoName(pv.trumps)} stays trumps.` : '';
+  const next = pv.nextCube ? `, for a ${pv.nextCube}` : (pv.cubesOn ? ', no cube' : '');
+  if (!pv.serpents) return pv.final ? ` No serpents, so ${cargoName(pv.trumps)} stays trumps${next}.` : '';
   const to = `island ${pv.sailTo + 1} (${cargoName(pv.sailToCargo)})`;
   const then = pv.sailToCargo === pv.trumps ? `${cargoName(pv.trumps)} stays trumps` : `${cargoName(pv.sailToCargo)} becomes trumps`;
-  if (pv.final) return ` Sinbad then sails to ${to}: ${then}.`;
-  return ` ${serpentsText(pv.serpents)} so far: Sinbad would sail to ${to}.`;
+  if (pv.final) return ` Sinbad then sails to ${to}: ${then}${next}.`;
+  return ` ${serpentsText(pv.serpents)} so far: Sinbad would sail to ${to}${next}.`;
 }
 
 /** Hover / tap hint for a card the human may play, from previewCard(). */
@@ -148,7 +156,7 @@ export function previewText(pv, names) {
   if (pv.mode === 'discard') return `${name} is a discard: it cannot win.${sail}`;
   const how = pv.mode === 'trump' ? ' It is a trump.' : '';
   if (pv.wins) {
-    if (pv.final) return `${name} wins the trick${pv.serpents ? ` and ${serpentsText(pv.serpents)}` : ''}.${how}${sail}`;
+    if (pv.final) return `${name} wins ${listed(['the trick', ...spoils(pv)])}: ${pv.points > 0 ? '+' : ''}${points(pv.points).replace('-', '−')}.${how}${sail}`;
     return `${name} would win the trick as it stands; ${pv.remaining} still to play.${how}${sail}`;
   }
   const w = names[pv.winnerSeat];
@@ -185,9 +193,9 @@ export function tiebreakText(result, names) {
   return head;
 }
 
-/** One-line summary of the voyage for the log: "Voyage 1: Ann +3 -2 = 1, ...". */
+/** One-line summary of the voyage for the log (tricks, cubes, serpents): "Voyage 1: Ann +3 +2 -2 = 3, ...". */
 export function handEndText(ev, names) {
   const sgn = (x) => (x >= 0 ? `+${x}` : `${x}`); // plain ASCII: this is a log line
-  const scores = ev.scores.map((x, s) => (ev.lines ? `${names[s]} ${sgn(ev.lines[s].trickScore)} ${sgn(ev.lines[s].serpentScore)} = ${x}` : `${names[s]} ${x}`)).join(', ');
+  const scores = ev.scores.map((x, s) => (ev.lines ? `${names[s]} ${sgn(ev.lines[s].trickScore)} ${sgn(ev.lines[s].cubeScore)} ${sgn(ev.lines[s].serpentScore)} = ${x}` : `${names[s]} ${x}`)).join(', ');
   return `Voyage ${ev.handNo + 1} scores: ${scores}.`;
 }

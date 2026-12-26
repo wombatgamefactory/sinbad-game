@@ -1,7 +1,7 @@
 // view.js - what one seat may know (rules list section 9), and the helpers a search bot builds worlds from.
 //
 // viewFor(state, seat) is the ONLY thing a bot receives. It holds the seat's own hand and everything
-// public: every seat's card count, the ring and the ship (so the trump cargo), the current trick, this
+// public: every seat's card count, the ring, its cubes and the ship (so the trump cargo and the prize), the current trick, this
 // voyage's completed tricks (the public trick log, R9.8), the face-up serpent rows (R9.5), trick
 // counts and face-down pile sizes (R9.6), the set-aside COUNT (R9.7), the pad. Never: another seat's
 // cards, the set-aside cards (not even after the voyage or the game).
@@ -56,7 +56,7 @@ export function viewFor(state, seat) {
     seat,
     n: state.n,
     rules: { ...state.rules },
-    params: { ...state.params, serpentsByNumber: { ...state.params.serpentsByNumber } },
+    params: { ...state.params, serpentsByNumber: { ...state.params.serpentsByNumber }, cubeStack: [...state.params.cubeStack], cubePoints: { ...state.params.cubePoints } },
     rulesCode: state.rulesCode,
     phase: state.phase, // 'play' | 'over'
     toAct: state.toAct,
@@ -72,10 +72,12 @@ export function viewFor(state, seat) {
     islandFaces: [...state.islandFaces],
     ship: state.ship, // R9.3
     trumps: state.ring[state.ship],
+    cubes: state.cubes.map((c) => [...c]), // R9.3 on the islands, public
     serpentRows: state.serpentRows.map((r) => [...r]), // R9.5 face up, public
     wonPileCounts: state.wonPiles.map((p) => p.length), // R9.6 face-down: counts only
     tricksWon: [...state.tricksWon], // R9.6
     serpentsTaken: [...state.serpentsTaken],
+    cubesTaken: state.cubesTaken.map((c) => [...c]), // public
     voyageStats: copyVoyageStats(state.voyageStats),
     trickNo: state.trickNo,
     trick: state.trick ? copyTrick(state.trick) : null, // R9.4
@@ -196,7 +198,7 @@ export function determinise(view, rng) {
   for (const t of tricks) for (const p of t.plays) if (cardSerpents(p.card, view.params) === 0) wonPiles[t.winner].push(p.card);
   return {
     kind: 'game',
-    schema: 2,
+    schema: 3,
     seed: 'determinised',
     n,
     rules: { ...view.rules },
@@ -215,12 +217,14 @@ export function determinise(view, rng) {
     ring: [...view.ring],
     islandFaces: [...view.islandFaces],
     ship: view.ship,
+    cubes: view.cubes.map((c) => [...c]),
     hands: hands.map((h) => sortCards(h)),
     setAside: sortCards(dealt.leftover),
     serpentRows: view.serpentRows.map((r) => [...r]),
     wonPiles,
     tricksWon: [...view.tricksWon],
     serpentsTaken: [...view.serpentsTaken],
+    cubesTaken: view.cubesTaken.map((c) => [...c]),
     voyageStats: copyVoyageStats(view.voyageStats),
     trickNo: view.trickNo,
     trick: view.trick ? clone(view.trick) : null,

@@ -1,6 +1,7 @@
 // scoring.js - voyage scores and the game result: totals, ranking, tiebreak, shared wins.
 //
 // R5.2 voyage score = tricks won x trickPoints (+1; 0 under SCORING=serpents, R13.3)
+//                   + cubes taken (silver +1, gold +2)
 //                   + serpents taken x serpentPoints (-1), whoever played the serpent cards.
 // R5.3 scores and totals may be negative.
 // R6.1 - R6.4 tiebreak: of the players tied on the top total, the one with the MOST points in the
@@ -10,7 +11,7 @@
  * The reckoning of a voyage that has just ended: per-seat breakdown (R5.7 arithmetic).
  * @param {object} state  at the moment the voyage ends
  * @returns {{ trickPoints:number, serpentPoints:number, scores:number[],
- *   lines: {tricks:number, serpents:number, trickScore:number, serpentScore:number, score:number}[] }}
+ *   lines: {tricks:number, silver:number, gold:number, serpents:number, trickScore:number, cubeScore:number, serpentScore:number, score:number}[] }}
  */
 export function reckonHand(state) {
   const n = state.n;
@@ -21,7 +22,10 @@ export function reckonHand(state) {
     const serpents = state.serpentsTaken[s];
     const trickScore = tricks * P;
     const serpentScore = serpents * S;
-    return { tricks, serpents, trickScore, serpentScore, score: trickScore + serpentScore };
+    const silver = state.cubesTaken[s].filter((c) => c === 'silver').length;
+    const gold = state.cubesTaken[s].length - silver;
+    const cubeScore = silver * state.params.cubePoints.silver + gold * state.params.cubePoints.gold;
+    return { tricks, silver, gold, serpents, trickScore, cubeScore, serpentScore, score: trickScore + cubeScore + serpentScore };
   });
   return { trickPoints: P, serpentPoints: S, scores: lines.map((l) => l.score), lines };
 }

@@ -102,7 +102,7 @@ const CODE2 = `${SWITCH.code}-${SWITCH_ON}`;
   const codes = await page.$$eval('.st__table tbody th', (ths) => ths.map((t) => t.textContent.trim()));
   check('stats: both rules_codes listed in the by-rules table', codes.includes('Standard rules') && codes.includes(CODE2), codes.join(' | '));
   const sections = await page.$$eval('.st h3', (hs) => hs.map((h) => h.textContent));
-  check('stats: all sections present', ['Win rate by seat type', 'Win rate by seat position', 'Scores by player count', 'Trumps and serpents', 'Ties and the tiebreak', 'By rules'].every((s) => sections.includes(s)), sections.join(' | '));
+  check('stats: all sections present', ['Win rate by seat type', 'Win rate by seat position', 'Scores by player count', 'Trumps, cubes and serpents', 'Ties and the tiebreak', 'By rules'].every((s) => sections.includes(s)), sections.join(' | '));
   check('stats: scores by player count has 3 and 4 players', (await page.textContent('.dialog')).includes('3 players') && (await page.textContent('.dialog')).includes('4 players'));
   check('stats: small sample flagged', (await page.locator('.st__small').count()) > 0);
   await page.selectOption('[data-action=stats-filter]', CODE2);
@@ -112,11 +112,11 @@ const CODE2 = `${SWITCH.code}-${SWITCH_ON}`;
 
   const stored = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).games, STORE);
   check('store: two records, one std and one with the variant', stored.length === 2 && stored[0].rules_code === 'std' && stored[1].rules_code === CODE2 && stored[1].rules[SWITCH.name] === SWITCH_ON && stored[1].players === 3 && stored[0].players === 4);
-  check('store: records carry the voyage breakdown and trick counts', stored.every((g) => g.hand_log.length === g.hands && g.hands === ({ 2: 4, 3: 3, 4: 4, 5: 5 })[g.players] && Number.isInteger(g.tricks) && Number.isInteger(g.trumps_played) && Number.isInteger(g.sails) && g.edition === 'one-ship' && Number.isInteger(g.serpents) && g.final_voyage.length === g.players));
+  check('store: records carry the voyage breakdown and trick counts', stored.every((g) => g.hand_log.length === g.hands && g.hands === ({ 2: 4, 3: 3, 4: 4, 5: 5 })[g.players] && Number.isInteger(g.tricks) && Number.isInteger(g.trumps_played) && Number.isInteger(g.sails) && g.edition === 'cubes' && Number.isInteger(g.silver) && Number.isInteger(g.gold) && Number.isInteger(g.serpents) && g.final_voyage.length === g.players));
 
   check('store: trumps that won never exceed trumps played, serpents add up, final-voyage points match the ranking', stored.every((g) => g.trump_wins <= g.trumps_played && g.serpents === g.hand_log.reduce((a, h) => a + h.serpents_taken.reduce((x, y) => x + y, 0), 0) && g.ranking.every((r) => r.last === g.final_voyage[r.seat]) && g.hand_log.every((h) => Number.isInteger(h.sails) && h.trumps_played.length === g.players)));
   const statsText = await page.textContent('.dialog .st');
-  check('stats: Trumps and serpents section lists the measures', ['Trumps played in', 'Times Sinbad sailed', 'Times trumps changed', 'Serpents taken'].every((w) => statsText.includes(w)));
+  check('stats: Trumps, cubes and serpents section lists the measures', ['Trumps played in', 'Times Sinbad sailed', 'Times trumps changed', 'Serpents taken', 'Silver cubes won', 'Gold cubes won'].every((w) => statsText.includes(w)));
   check('stats: tiebreak wording is final voyage then shared', /most points in the final voyage/.test(statsText));
   check('stats: no rule words from other games on screen', !/summit|\bmob\b|sheep|chase|descent|climb|brumby|trooper|trades?\b|moor|compare variants/i.test(statsText));
 

@@ -53,6 +53,8 @@ export function position({ players = 4, hands, leader = 0, rules = {}, ring = RI
   g.wonPiles = hands.map(() => []);
   g.tricksWon = hands.map(() => 0);
   g.serpentsTaken = hands.map(() => 0);
+  g.cubes = ring.map(() => [...g.params.cubeStack]);
+  g.cubesTaken = hands.map(() => []);
   g.handSize = hands[0].length;
   if (totals) g.totals = [...totals];
   g.phase = 'play';
@@ -86,7 +88,8 @@ export function play(state, ...moves) {
  * R10 every card's location: returns { ok, problem }. Each of the 40 cards is in exactly one of:
  * a hand, the current trick, a seat's face-up serpent row, a seat's face-down won pile, the set-aside.
  * Also R10.4: a serpent row holds only serpent cards, a face-down pile none, and
- * tricksWon x n = face-down + face-up for every seat; R10.3 the ship is on an island.
+ * tricksWon x n = face-down + face-up for every seat; R10.3 the ship is on an island; R10.5 every cube is on
+ * its island or in front of a player, and only the top of a stack is ever missing.
  */
 const DECK = new Set(fullDeck());
 const SERPENT_NUMBERS = new Set(['1', '10']);
@@ -116,5 +119,12 @@ export function conservation(state) {
   }
   if (!(Number.isInteger(state.ship) && state.ship >= 0 && state.ship < state.ring.length)) return { ok: false, problem: `ship at ${state.ship}` };
   if (state.ring.length !== 8 || CARGOES.some((c) => state.ring.filter((x) => x === c).length !== 2)) return { ok: false, problem: `ring ${state.ring}` };
+  const stack = state.params.cubeStack;
+  if (state.cubes.length !== 8 || state.cubes.some((c) => c.some((x, i) => x !== stack[i]) || c.length > stack.length)) return { ok: false, problem: `cubes ${JSON.stringify(state.cubes)}` };
+  for (const k of ['silver', 'gold']) {
+    const count = [...state.cubes, ...state.cubesTaken].flat().filter((x) => x === k).length;
+    if (count !== (stack.length ? 8 : 0)) return { ok: false, problem: `${count} ${k} cubes` };
+  }
+  if (state.cubesTaken.some((c, s) => c.length > state.tricksWon[s])) return { ok: false, problem: 'more cubes than tricks' };
   return { ok: true, problem: '' };
 }

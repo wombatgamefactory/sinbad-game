@@ -3,7 +3,7 @@
 // One call of applyAction can play many forced moves, win the last trick, sail the ship, end the voyage,
 // lay the next ring and deal, and even end the game. So the screen cannot simply draw `state` after
 // each action: it would jump over the last trick of every voyage. Instead the UI keeps a small "board"
-// (everything that is drawn: the ring and the ship, the trick on the table, hand counts, serpent rows,
+// (everything that is drawn: the ring, its cubes and the ship, the trick on the table, hand counts, serpent rows,
 // the turn, the pad) and walks the returned events over it, one frame per beat, so every trick, every
 // sail and every reckoning is seen.
 //
@@ -43,6 +43,8 @@ export function boardFromState(state, humanSeats = []) {
     rules: copy(state.rules),
     trickPoints: state.params.trickPoints,
     serpentPoints: state.params.serpentPoints,
+    cubePoints: { ...state.params.cubePoints },
+    cubesOn: state.params.cubeStack.length > 0, // false under CUBES=none
     handsPerGame: state.params.handsPerGame,
     handNo: state.handNo,
     handSize: state.handSize,
@@ -52,6 +54,8 @@ export function boardFromState(state, humanSeats = []) {
     ring: [...state.ring],
     islandFaces: [...state.islandFaces],
     ship: state.ship,
+    cubes: state.cubes.map((c) => [...c]),
+    cubesTaken: state.cubesTaken.map((c) => [...c]),
     setAsideCount: state.setAside.length,
     trickNo: state.trickNo, // completed tricks this voyage
     tricksWon: [...state.tricksWon],
@@ -90,6 +94,7 @@ export function reduceBoard(board, ev, ctx = {}) {
       b.tricksWon = Array.from({ length: n }, () => 0);
       b.serpentsTaken = Array.from({ length: n }, () => 0);
       b.serpentRows = Array.from({ length: n }, () => []);
+      b.cubesTaken = Array.from({ length: n }, () => []);
       b.handCounts = Array.from({ length: n }, () => ev.handSize);
       b.trick = null;
       b.last = null;
@@ -101,6 +106,7 @@ export function reduceBoard(board, ev, ctx = {}) {
       b.ring = [...ev.ring];
       b.islandFaces = [...ev.islandFaces];
       b.ship = ev.ship;
+      b.cubes = copy(ev.cubes);
       b.fx = { ring: true };
       return b;
     case 'card-played': {
@@ -135,6 +141,11 @@ export function reduceBoard(board, ev, ctx = {}) {
       b.toAct = ev.winner; // the winner leads next
       return b;
     }
+    case 'cube-taken':
+      b.cubes[ev.island].pop();
+      b.cubesTaken[ev.seat].push(ev.cube);
+      b.fx = { cube: ev.seat };
+      return b;
     case 'serpent-taken':
       b.serpentRows[ev.seat].push(...ev.cards);
       b.serpentsTaken[ev.seat] += ev.serpents;
@@ -196,12 +207,15 @@ export function buildFrames(board, events, ctx) {
         decided.trick.winningCard = ev.card;
         decided.trick.winningMode = ev.mode;
         decided.trick.done = true;
-        decided.banner = { winner: ev.winner, card: ev.card, mode: ev.mode, serpents: ev.serpents };
+        decided.banner = { winner: ev.winner, card: ev.card, mode: ev.mode, serpents: ev.serpents, cube: ev.cube };
         push(decided, { kind: 'decided', hold: 1250 });
         const nb = reduceBoard(b, ev, ctx);
         push(nb, { kind: 'resolve', hold: 500, log: ctx.trickText(nb.last.trick, ev, ctx.names), logKind: 'trick' });
         break;
       }
+      case 'cube-taken':
+        push(reduceBoard(b, ev, ctx), { kind: 'cube', hold: 450 }); // the trick sentence already names the cube
+        break;
       case 'serpent-taken':
         push(reduceBoard(b, ev, ctx), { kind: 'serpents', hold: 0 }); // the trick sentence already names the serpents
         break;

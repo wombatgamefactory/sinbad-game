@@ -49,6 +49,9 @@ export const MEASURES = [
   ['trump changes / voyage', (h) => h.ch, () => 1, 1, 2],
   ['sails that kept the trump cargo %', (h) => h.sc, (h) => h.sl, 100, 1],
   ['different trump cargoes / voyage', (h) => h.tv, () => 1, 1, 2],
+  ['silver cubes won / voyage', (h) => sum(h.sv), () => 1, 1, 2],
+  ['gold cubes won / voyage', (h) => sum(h.gd), () => 1, 1, 2],
+  ['tricks with no cube %', (h) => h.bt, (h) => h.tp, 100, 1],
   ['voyage score, mean', (h) => sum(h.s), (h, n) => n, 1, 2],
 ];
 

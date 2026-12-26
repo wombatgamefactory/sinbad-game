@@ -5,7 +5,7 @@
 //
 // One choice per turn (the cross-game one-choice rule, R4.16): the action is the card. Everything after
 // it is mechanical and happens inside the same call: what the card is (lead / follow / trump / discard),
-// the trick's winner, taking the cards (serpent cards face up), the sail and the new trump cargo, the
+// the trick's winner, taking the top cube of the island and the cards (serpent cards face up), the sail and the new trump cargo, the
 // next lead, the end of the voyage, the next voyage's ring and deal, the result.
 //
 // After the action, every decision that has exactly ONE legal option is applied at once and its
@@ -13,16 +13,17 @@
 //
 // Events, in order (R8.1 - R8.3; kebab-case):
 //   game-started, voyage-started, ring-laid,
-//   card-played x n, trick-won, serpent-taken and sailed (both only if the trick held a serpent),
+//   card-played x n, trick-won, cube-taken (only if Sinbad's island still had one),
+//   serpent-taken and sailed (both only if the trick held a serpent),
 //   ... voyage-ended, then the next voyage-started ... or game-over.
 //
 // A completed trick (state.tricks, and handLog[h].tricks) is:
 //   { n, leader, seats, trumps, ledSuit, plays: [{ seat, card, mode }], winner, winningCard, winningMode,
-//     serpents, serpentCards, sail: { from, to, islands } | null }
+//     island, cube: 'silver' | 'gold' | null, serpents, serpentCards, sail: { from, to, islands } | null }
 //   `trumps` is the trump cargo while the trick was played (the ship sails after it).
 
 import { cardSuit, cardSerpents } from './cards.js';
-import { getActionBlockReason, getValidActions, trickWinner, playMode, trumpsOf, sailTarget } from './legality.js';
+import { getActionBlockReason, getValidActions, trickWinner, playMode, trumpsOf, prizeOf, cubeValue, sailTarget } from './legality.js';
 import { dealHand } from './state.js';
 import { reckonHand, gameResult } from './scoring.js';
 
@@ -104,13 +105,22 @@ function resolveTrick(state, events) {
   const w = win.seat;
   const serpentCards = t.plays.map((p) => p.card).filter((c) => cardSerpents(c, params) > 0);
   const serpents = serpentCards.reduce((a, c) => a + cardSerpents(c, params), 0);
+  const island = state.ship;
+  const cube = prizeOf(state); // R4.9 the prize is the top cube of the island the trick was played at
   if (events) {
     events.push({
       type: 'trick-won', handNo: state.handNo, trickNo: t.n, winner: w, card: win.card, mode: win.mode, ledSuit: t.ledSuit, trumps: t.trumps,
-      cards: t.plays.map((p) => p.card), serpents,
+      cards: t.plays.map((p) => p.card), serpents, cube, cubePoints: cubeValue(cube, params),
     });
   }
-  // R8.1 step 3: take the cards; serpent cards face up in front of the winner (R4.9), the rest face down.
+  // R8.1 step 3: the winner takes that cube, before the ship moves.
+  if (cube) {
+    state.cubes[island] = state.cubes[island].slice(0, -1);
+    state.cubesTaken[w] = [...state.cubesTaken[w], cube];
+    m[cube][w]++;
+    if (events) events.push({ type: 'cube-taken', handNo: state.handNo, trickNo: t.n, seat: w, cube, points: cubeValue(cube, params), island, next: prizeOf(state) });
+  } else if (params.cubeStack.length) m.bareTricks++;
+  // ... and takes the cards; serpent cards face up in front of the winner (R4.9), the rest face down.
   for (const p of t.plays) {
     if (cardSerpents(p.card, params) > 0) state.serpentRows[w].push(p.card);
     else state.wonPiles[w].push(p.card);
@@ -143,7 +153,7 @@ function resolveTrick(state, events) {
     n: t.n, leader: t.leader, seats: [...t.seats], trumps: t.trumps, ledSuit: t.ledSuit,
     plays: t.plays.map((p) => ({ ...p })),
     winner: w, winningCard: win.card, winningMode: win.mode,
-    serpents, serpentCards, sail,
+    island, cube, serpents, serpentCards, sail,
   };
   state.tricks.push(record);
   state.trick = null;
@@ -187,6 +197,9 @@ function endHand(state, reason, events) {
     endReason: reason,
     tricksWon: [...state.tricksWon],
     serpentsTaken: [...state.serpentsTaken],
+    silverTaken: rk.lines.map((l) => l.silver),
+    goldTaken: rk.lines.map((l) => l.gold),
+    cubeScores: rk.lines.map((l) => l.cubeScore),
     trickPoints: rk.trickPoints,
     serpentPoints: rk.serpentPoints,
     scores: rk.scores,

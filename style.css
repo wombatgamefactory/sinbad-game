@@ -197,7 +197,7 @@ legend { font-weight: 700; padding: 0; margin-bottom: 4px; }
 .isle__num { position: absolute; left: -5px; top: -5px; width: 19px; height: 19px; border-radius: 50%; background: var(--cream); color: var(--ink); font: 800 0.72rem/19px var(--font-body); text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
 .isle__cargo { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 3px; padding: 8px 2px 2px; background: linear-gradient(to bottom, transparent, rgba(24, 12, 6, 0.88)); border-radius: 0 0 9px 9px; color: var(--cream); font-size: 0.68rem; line-height: 1.1; }
 .isle__badge { width: 14px; height: 14px; flex: none; }
-.isle__ships { --pawn: var(--pawn-isle); --lift: 15px; position: absolute; left: 2px; right: 2px; bottom: var(--lift); display: flex; justify-content: center; align-items: flex-end; min-height: 1px; }
+.isle__ships { --pawn: var(--pawn-isle); --lift: 15px; position: absolute; left: 2px; right: 2px; bottom: var(--lift); display: flex; justify-content: flex-end; align-items: flex-end; min-height: 1px; }
 .isle__need { position: absolute; right: -5px; top: -6px; display: inline-flex; align-items: center; gap: 1px; padding: 1px 5px 1px 6px; border-radius: 999px; background: var(--cream); color: var(--ink); font-size: 0.72rem; font-weight: 800; line-height: 1.25; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
 .isle__serpent { width: 12px; height: 12px; }
 .isle.is-trumps .isle__img { box-shadow: 0 0 0 4px var(--gold), 0 0 16px rgba(240, 180, 41, 0.75); }
@@ -239,13 +239,33 @@ legend { font-weight: 700; padding: 0; margin-bottom: 4px; }
 .seat__cardsnum { font-family: var(--font-display); font-weight: 700; font-size: 1rem; color: var(--ink); font-variant-numeric: tabular-nums; }
 .seat__cards small { font-size: 0.55rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 1px; }
 
-/* the voyage arithmetic, big: +tricks  -serpents  =  score */
+/* cubes: on the islands, as the prize, and in front of the players */
+.cube { display: inline-block; width: 0.95em; height: auto; vertical-align: -0.18em; flex: none; }
+.isle__cubes { position: absolute; z-index: 2; left: 3px; bottom: 17px; width: 15px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75)); }
+.ring__prize { display: inline-flex; align-items: center; gap: 5px; font-size: 0.86rem; line-height: 1.2; }
+.ring__prize .prize__cube { width: 17px; }
+.prize__pts { font-weight: 800; }
+.prizechip { --cg: var(--ink-2); }
+.prizechip .prize__cube { width: 17px; }
+.seat__cubes { display: flex; flex-wrap: wrap; gap: 2px; }
+.seat__cubes .cube { width: 15px; }
+
+/* the voyage arithmetic, big: +tricks  +cubes  -serpents  =  score */
 .calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto minmax(0, 1fr); align-items: end; gap: 2px; background: var(--paper); border-radius: 10px; padding: 4px 6px 3px; }
+.calc--cubes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr) auto minmax(0, 1fr); padding: 4px 4px 3px; }
+.calc--cubes .calc__part b { font-size: 1.45rem; } .calc--cubes .calc__part--score b { font-size: 1.9rem; }
+.calc--cubes .calc__eq { font-size: 1.1rem; }
+@container (max-width: 180px) {
+  .calc--cubes { gap: 1px; padding: 4px 2px 3px; }
+  .calc--cubes .calc__part b { font-size: 1.2rem; } .calc--cubes .calc__part--score b { font-size: 1.55rem; }
+  .calc--cubes .calc__part i { font-size: 0.48rem; }
+}
 .calc__part { display: flex; flex-direction: column; align-items: center; line-height: 1; min-width: 0; }
 .calc__part b { font-family: var(--font-display); font-weight: 700; font-size: 1.7rem; font-variant-numeric: tabular-nums; }
 .calc__part i { font-style: normal; font-size: 0.54rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0; white-space: nowrap; color: var(--ink-soft); margin-top: 2px; }
 .calc__part--tricks b { color: var(--good); }
 .calc__part--serpents b { color: var(--bad); }
+.calc__part--cubes b { color: #8a6100; }
 .calc__part--score b { font-size: 2.1rem; color: var(--ink); }
 .calc__part.is-off b { color: var(--ink-soft); opacity: 0.6; }
 .calc__eq { font-family: var(--font-display); font-size: 1.4rem; color: var(--ink-soft); padding-bottom: 12px; }
@@ -381,6 +401,14 @@ body[data-busy='1'] .trick { cursor: pointer; }
 .summary .num small { display: block; font-size: 0.66rem; color: var(--ink-soft); }
 .summary .num--tricks b { color: var(--good); }
 .summary .num--serpents b { color: var(--bad); }
+.summary .num--cubes b { color: #8a6100; }
+.summary .num--cubes small { white-space: nowrap; }
+@media (max-width: 559px) {
+  .summary .who .pad__avatar, .summary .num--tricks small, .summary .num--serpents small { display: none; }
+  .summary th, .summary td { padding: 6px 2px; }
+  .summary thead th { font-size: 0.6rem; letter-spacing: 0; }
+  .summary .num b { font-size: 1.35rem; } .summary .num--score b { font-size: 1.7rem; }
+}
 .summary .num--score b { font-size: 2.2rem; }
 .summary .num--score { background: var(--card); border-left: 2px solid var(--line); border-right: 2px solid var(--line); }
 .summary .num--total { font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; }
@@ -426,7 +454,8 @@ body[data-busy='1'] .trick { cursor: pointer; }
   .hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 4px; }
   .card.is-first:not(:first-child) { margin-left: 8px; }
   .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .how__cards { grid-template-columns: 1.4fr 1fr; }
+  .how__cards { grid-template-columns: 1fr 1fr; }
+  .how__fact:first-child { grid-column: 1 / -1; }
 }
 @media (min-width: 760px) {
   :root { --tw: 62px; --pawn-isle: 66px; }
@@ -437,6 +466,8 @@ body[data-busy='1'] .trick { cursor: pointer; }
   .isle__cargo { font-size: 0.78rem; padding-top: 12px; }
   .isle__badge { width: 17px; height: 17px; }
   .isle__ships { --lift: 19px; }
+  .isle__cubes { left: 5px; bottom: 23px; width: 21px; }
+  .ring__prize { font-size: 1rem; }
   .isle__num { width: 22px; height: 22px; font-size: 0.8rem; line-height: 22px; }
   .isle__need { font-size: 0.86rem; padding: 2px 7px; }
   .isle__serpent { width: 15px; height: 15px; }

@@ -283,7 +283,7 @@ function logActionEvent(ev) {
     const seatType = (s) => (ctl.seats[s] ? ctl.seats[s].type : null);
     if (ev.type === 'card-played') logAction({ kind: 'play', handNo: ev.handNo, trickNo: ev.trickNo, seat: ev.seat, seatType: seatType(ev.seat), card: ev.card, mode: ev.mode, auto: !!ev.auto });
     else if (ev.type === 'sailed') logAction({ kind: 'sailed', handNo: ev.handNo, trickNo: ev.trickNo, from: ev.from, to: ev.to });
-    else if (ev.type === 'trick-won') logAction({ kind: 'trick-won', handNo: ev.handNo, trickNo: ev.trickNo, seat: ev.winner, seatType: seatType(ev.winner), card: ev.card });
+    else if (ev.type === 'trick-won') logAction({ kind: 'trick-won', handNo: ev.handNo, trickNo: ev.trickNo, seat: ev.winner, seatType: seatType(ev.winner), card: ev.card, cube: ev.cube });
     else if (ev.type === 'voyage-ended') logAction({ kind: 'voyage-ended', handNo: ev.handNo, endReason: ev.endReason, scores: ev.scores, totals: ev.totals });
   } catch { /* silent */ }
 }

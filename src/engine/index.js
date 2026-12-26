@@ -8,7 +8,7 @@ export {
 } from './cards.js';
 export { startGame, createGame, dealHand, emptyMeasures, emptyVoyageStats, hasTwins, cloneState } from './state.js';
 export {
-  playableCards, legalCards, playMode, trumpsOf, sailTarget, trickSerpents, trickWinner, getValidActions, getPlayBlockReason,
+  playableCards, legalCards, playMode, trumpsOf, prizeOf, cubeValue, sailTarget, trickSerpents, trickWinner, getValidActions, getPlayBlockReason,
   getActionBlockReason,
 } from './legality.js';
 export { applyAction, handEndReason } from './actions.js';

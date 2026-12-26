@@ -2,21 +2,23 @@
 //
 // What the Python does, and so what this does:
 //
-//   LEAD     a 1 if it holds one (random among them), else the LOWEST card of its LONGEST cargo.
+//   LEAD     with a gold cube to win: its highest trump from 7 to 9, if it holds one. Otherwise
+//            a 1 if it holds one (random among them), else the LOWEST card of its LONGEST cargo.
 //   OTHERWISE  every legal card gets a value, and the best one is played (a tie is broken at random):
 //            - a card that would be winning the trick as it stands is worth what the trick would score
-//              (+1, -1 for each serpent in it, the card's own included) times the chance that it holds up
+//              (+1, plus the cube on offer, -1 for each serpent, the card's own included) times the chance that it holds up
 //              (0.4 + 0.6 x cards down / players, so 1 for the last card), minus 0.02 x its number;
 //            - a card that would not be winning is worth 0.35 for each serpent it carries (they go to
-//              somebody else) plus 0.02 x its number (get rid of high cards).
-//            So it takes clean tricks cheaply, ducks dirty ones, sheds serpents on other people's tricks,
+//              somebody else) plus 0.02 x its number (get rid of high cards), less 0.35 for each point of
+//              the cube that somebody else then takes.
+//            So it takes clean tricks cheaply, ducks dirty ones, fights for cubes, sheds serpents on other people's tricks,
 //            and trumps in only when the trick is worth having.
 //
-// It looks one trick ahead and never at where the ship will sail: planning for the next trumps is what
+// It looks one trick ahead and never at where the ship will sail: planning for the next trumps and cubes is what
 // Hard adds. The values are compared as whole numbers (x 100 x players), so a tie is a tie, exactly as in
 // the Python. Hard's rollouts call it with no rng: the first of equals, deterministic and cheap.
 //
-// SCORING=serpents (not in the Python) needs nothing extra: a trick is worth 0, so it ducks when it can.
+// SCORING=serpents (not in the Python) needs nothing extra: the trick itself is worth 0, so only a cube makes it worth winning.
 //
 // Two rules hold whatever it plays:
 //   1. The decision is a pure function of plain data (mediumChoose), so the SAME code serves the real bot
@@ -25,6 +27,7 @@
 
 import { legalActionsFromView, getValidActions, SUITS, rngPick } from '../engine/index.js';
 import { cardSuit, cardValue, cardSerpents } from '../engine/cards.js';
+import { prizeOf, cubeValue, trumpsOf } from '../engine/legality.js';
 
 /** One of `items`: a draw from `rng` when it is given and there is a choice, else the first. */
 function pickOne(items, rng) {
@@ -43,8 +46,12 @@ function longestCargoes(hand) {
   return SUITS.filter((_, i) => counts[i] === best);
 }
 
-/** The Python's lead: a 1, else the lowest card of the longest cargo (everything is legal). */
-function chooseLead(cards, rng) {
+/** The Python's lead: a good trump for a gold, a 1, else the lowest card of the longest cargo (everything is legal). */
+function chooseLead(ctx, cards, rng) {
+  if (ctx.prize >= 2 && !ctx.duckAlways) {
+    const strong = cards.filter((c) => cardSuit(c) === ctx.trumps && cardValue(c) >= 7 && cardValue(c) <= 9);
+    if (strong.length) return strong.reduce((a, b) => (cardValue(b) > cardValue(a) ? b : a));
+  }
   const ones = cards.filter((c) => cardValue(c) === 1);
   if (ones.length) return pickOne(ones, rng);
   const cargo = pickOne(longestCargoes(cards), rng);
@@ -60,10 +67,10 @@ function cardWorth(ctx, c, bestSoFar, serpentsSoFar) {
   const own = cardSerpents(c, params);
   if (strength(c, trick.ledSuit, trick.trumps) > bestSoFar && !ctx.duckAlways) {
     const down = trick.plays.length + 1;
-    return (params.trickPoints + params.serpentPoints * (serpentsSoFar + own)) * 20 * (2 * n + 3 * down) - 2 * n * cardValue(c);
+    return (params.trickPoints + ctx.prize + params.serpentPoints * (serpentsSoFar + own)) * 20 * (2 * n + 3 * down) - 2 * n * cardValue(c);
   }
   if (ctx.duckAlways && strength(c, trick.ledSuit, trick.trumps) > bestSoFar) return -1e6 - cardValue(c);
-  return n * (35 * own + 2 * cardValue(c));
+  return n * (35 * (own - ctx.prize) + 2 * cardValue(c));
 }
 
 function chooseInTrick(ctx, cards, rng) {
@@ -85,7 +92,7 @@ function chooseInTrick(ctx, cards, rng) {
 
 /**
  * The Medium decision from plain data.
- * @param {{ n:number, trick:object|null, params:object }} ctx
+ * @param {{ n:number, trick:object|null, params:object, prize:number, trumps:string }} ctx  prize: points of the cube on offer
  * @param {{type:string, card:string}[]} legal  the legal actions
  * @param {{s:number}|null} [rng] draws the Python's random corners; none = the first of equals
  * @param {{ duckAlways?:boolean }} [opts]  duckAlways: never win a trick that can be ducked (an archetype)
@@ -94,12 +101,13 @@ export function mediumChoose(ctx, legal, rng = null, opts = null) {
   if (legal.length === 1) return legal[0];
   const cards = legal.map((a) => a.card);
   const t = ctx.trick;
-  const card = !t || t.plays.length === 0 ? chooseLead(cards, rng) : chooseInTrick({ ...ctx, duckAlways: !!(opts && opts.duckAlways) }, cards, rng);
+  const full = { ...ctx, duckAlways: !!(opts && opts.duckAlways) };
+  const card = !t || t.plays.length === 0 ? chooseLead(full, cards, rng) : chooseInTrick(full, cards, rng);
   return legal.find((a) => a.card === card);
 }
 
 /** The plain-data context mediumChoose needs, from a view or a full state (the archetypes share it). */
-export const contextFrom = (st) => ({ n: st.n, trick: st.trick, params: st.params });
+export const contextFrom = (st) => ({ n: st.n, trick: st.trick, params: st.params, prize: cubeValue(prizeOf(st), st.params), trumps: trumpsOf(st) });
 
 /** The Medium choice from a view (what the real bot sees). `rng` draws the random corners. */
 export function chooseMediumFromView(view, rng = null) {

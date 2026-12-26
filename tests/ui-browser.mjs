@@ -24,6 +24,14 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = fs.mkdtempSync(path.join(os.tmpdir(), 'card-game-ui-shots-'));
 const { check, done } = suite('ui-browser');
 
+/** How many seats show an arithmetic that reads and adds up: +tricks +cubes -serpents = voyage. */
+const sumsRight = (page) => page.locator('.seat .calc').evaluateAll((els) => els.filter((e) => {
+  const at = (k) => { const x = e.querySelector(`.calc__part--${k} b`); return x ? x.textContent.trim() : 'missing'; };
+  const [t, c, s, v] = ['tricks', 'cubes', 'serpents', 'score'].map(at);
+  const num = (x) => Number(x.replace('\u2212', '-'));
+  return /^\+\d+$/.test(t) && /^\+\d+$/.test(c) && /^(0|\u2212\d+)$/.test(s) && num(t) + num(c) + num(s) === num(v);
+}).length);
+
 const partArg = process.argv.find((a) => a.startsWith('--part='));
 const PART = partArg ? Number(partArg.slice(7)) : 0;
 const inPart = (k) => PART === 0 || PART === k;
@@ -147,12 +155,12 @@ if (inPart(1)) {
   check('landing: stat strip', /Players[\s\S]*Minutes[\s\S]*Ages/.test(await page.textContent('.stats')));
   check('landing: pills say 2-5 players (best 3-4), 25-35 minutes, 10+ and cards 1 to 10', /2-5[\s\S]*best 3-4[\s\S]*25-35[\s\S]*10\+[\s\S]*1 to 10/.test(await page.textContent('.stats')));
   check('landing: the title banner loads', (await page.locator('.hero__img').count()) === 1 && await page.$$eval('.hero__img', (els) => els.every((e) => e.complete && e.naturalWidth > 100)));
-  check('landing: How to play lists the four steps and the scoring', /Play[\s\S]*Win[\s\S]*Take[\s\S]*Sail/.test(await page.textContent('.how__steps')) && /\+1 per trick won/.test(await page.textContent('.how__score')));
+  check('landing: How to play lists the four steps and the scoring', /Play[\s\S]*Win[\s\S]*Take[\s\S]*Sail/.test(await page.textContent('.how__steps')) && /\+1 per trick won, \+1 per silver cube, \+2 per gold cube/.test(await page.textContent('.how__score')));
   check('landing: a watch-the-bots shortcut is offered', (await page.locator('[data-action=watch-bots]').count()) === 1);
   {
     await page.evaluate(() => { document.getElementById('rules-panel').open = true; });
     const txt = await page.textContent('#rules-panel');
-    check('landing: the Playtest rules read as sentences (matching islands, voyages, scoring)', /matching islands are always kept apart/.test(txt) && /four at two players/.test(txt) && /Serpents only/.test(txt));
+    check('landing: the Playtest rules read as sentences (matching islands, voyages, scoring, cubes)', /matching islands are always kept apart/.test(txt) && /four at two players/.test(txt) && /Tricks score nothing/.test(txt) && /the silver has to go before anyone can win the gold/.test(txt));
     await page.evaluate(() => { document.getElementById('rules-panel').open = false; });
   }
   const opts = await page.$$eval('select[name=type1] option', (o) => o.map((x) => x.value));
@@ -196,6 +204,8 @@ if (inPart(1)) {
   check('4p: the ring of eight islands is on the table with one ship, on island 1', (await page.locator('.ring__isle').count()) === 8 && (await page.locator('.ring .pawn').count()) === 1 && (await page.locator('.ring__isle[data-island="0"] .pawn').count()) === 1);
   check('4p: the trumps are named in the ring and beside the hand, and agree with the ship\'s island', await page.evaluate(() => { const c = document.querySelector('.ring__trumps').dataset.cargo; return c === document.querySelector('.trumpchip').dataset.cargo && document.querySelector('.isle.is-trumps').classList.contains(`isle--${c}`); }));
   check('4p: an arrow marks each gap of the ring, and the next four islands carry a serpent count', (await page.locator('.ring__arrow').count()) === 8 && (await page.locator('.isle__need').allTextContents()).map((t) => t.trim()).join() === '1,2,3,4');
+  check('4p: every island has its two cubes, and the silver is the prize in the ring and beside the hand', (await page.locator('.isle__cubes[data-cubes="gold-silver"]').count()) === 8 && (await page.getAttribute('.ring__prize', 'data-prize')) === 'silver' && (await page.getAttribute('.prizechip', 'data-prize')) === 'silver');
+  check('4p: the ship does not cover the cubes on its own island', await page.evaluate(() => { const a = document.querySelector('.ring .pawn').getBoundingClientRect(); const b = document.querySelector('.isle.is-trumps .isle__cubes').getBoundingClientRect(); return b.left + b.width * 0.75 <= a.left || Number(getComputedStyle(document.querySelector('.isle.is-trumps .isle__cubes')).zIndex) > 0; }));
   check('4p: every trump in the hand is tagged', await page.evaluate(() => { const c = document.querySelector('.trumpchip').dataset.cargo; return [...document.querySelectorAll('.hand .card')].every((e) => e.dataset.card.startsWith(`${c}-`) === !!e.querySelector('.card__tag')); }));
   {
     const counts = await page.$$eval('.seat', (els) => els.map((e) => e.querySelector('.seat__cardsnum') && e.querySelector('.seat__cardsnum').textContent));
@@ -205,7 +215,7 @@ if (inPart(1)) {
     const fsTricks = await page.$eval('.seat.is-you .calc__part--tricks b', (e) => parseFloat(getComputedStyle(e).fontSize));
     const fsScore = await page.$eval('.seat.is-you .calc__part--score b', (e) => parseFloat(getComputedStyle(e).fontSize));
     check('4p: what decides the score (+tricks, -serpents, = voyage) is big; cards in hand is the small number', fsTricks > fsHand * 1.4 && fsScore > fsTricks && fsHand <= 18, `${fsHand} / ${fsTricks} / ${fsScore}`);
-    check('4p: the voyage arithmetic reads +tricks, serpents (0, or minus N), = voyage on every seat', (await page.locator('.seat .calc').evaluateAll((els) => els.every((e) => /^[+]\d\s*(0|[\u2212]\d+)\s*=\s*-?\d/.test(e.textContent.replace(/[a-z]+/g, ' ').replace(/\s+/g, ' ').replace(/ /g, ''))))));
+    check('4p: the voyage arithmetic reads +tricks, +cubes, serpents (0, or minus N), = voyage on every seat, and adds up', await sumsRight(page) === 4);
   }
   await shot(page, 'start-1280');
   await page.locator('.hand .card.is-legal').first().click();
@@ -213,6 +223,7 @@ if (inPart(1)) {
   check('4p: playing a card lowers your cards-in-hand number', (await page.textContent('.seat.is-you .seat__cardsnum')) === '9');
   const s = await playHuman(page);
   check('4p: human plays and the game ends', s.plays >= 10 && (await page.locator('.end--game').count()) === 1, JSON.stringify(s));
+  check('4p: after a whole voyage the arithmetic on every seat still adds up, cubes included', await sumsRight(page) === 4 && await page.locator('.seat .calc__part--cubes b').evaluateAll((els) => els.some((e) => Number(e.textContent) > 0)));
   check('4p: every voyage end showed the reckoning (4)', s.summaries >= 3, `${s.summaries}`);
   check('4p: the log has sailing lines that name the new trumps', (await page.locator('.log__item--sail', { hasText: /^Sinbad sails \d islands?, from island .* is (trumps now|still trumps)\.$/ }).count()) > 5);
   check('4p: illegal cards explain themselves (tooltip equals the note)', s.illegalTried > 0 && s.tooltipMatches === s.illegalTried, `${s.tooltipMatches}/${s.illegalTried}`);
@@ -420,7 +431,7 @@ if (inPart(3)) {
   check('ring: with a serpent in the trick, the island Sinbad would reach is marked and named in the caption', /^(\d)\|\d+ serpents? in the trick: Sinbad (would sail|sails) to island \1 /.test(seen.landing), seen.landing);
   check('trumps: the ring, the ship and the chip beside the hand always agree, and trumps change during the game', seen.wrong === 0 && seen.trumps.size >= 3, `${[...seen.trumps]}, ${seen.wrong} mismatches`);
   check('sail: the ship slid round the ring (the sail animation ran)', (await page.evaluate(() => window.__sail.seen)) > 0);
-  check('reckoning: the arithmetic is on screen (+tricks, -serpents, voyage score, total)', /Tricks[\s\S]*\+1 each[\s\S]*Serpents[\s\S]*Voyage score[\s\S]*Total/.test(seen.reckon) && /[+]\d/.test(seen.reckon) && /\u2212\d/.test(seen.reckon), seen.reckon.replace(/\s+/g, ' ').slice(0, 160));
+  check('reckoning: the arithmetic is on screen (+tricks, +cubes, -serpents, voyage score, total)', /Tricks[\s\S]*\+1 each[\s\S]*Cubes[\s\S]*silver, gold[\s\S]*Serpents[\s\S]*Voyage score[\s\S]*Total/.test(seen.reckon) && /[+]\d/.test(seen.reckon) && /\u2212\d/.test(seen.reckon), seen.reckon.replace(/\s+/g, ' ').slice(0, 160));
   check('game ends with a ranking and final-voyage points', (await page.locator('.end--game').count()) === 1 && (await page.locator('.rank__last').count()) === 3);
   await shot(page, 'end-3p-1280', false);
   await page.close();

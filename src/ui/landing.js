@@ -9,7 +9,7 @@
 
 import { VARIANTS, DEFAULT_RULES, SUITS, SUIT_NAMES, rulesCode, resolveVariants } from '../engine/index.js';
 import { GAME_NAME, GAME_TAGLINE, RULEBOOK_URL, FOOTER_VERSION, MAX_SEATS, PLAYER_COUNTS, AT_A_GLANCE } from '../game-config.js';
-import { assetUrl, img, badgeImg, esc } from './assets.js';
+import { assetUrl, img, badgeImg, cubeSvg, esc } from './assets.js';
 
 export { RULEBOOK_URL, MAX_SEATS, PLAYER_COUNTS };
 
@@ -55,8 +55,13 @@ const PLAYTEST_TEXT = {
   },
   SCORING: {
     label: 'Scoring',
-    values: { tricks: '+1 a trick, −1 a serpent', serpents: 'Serpents only' },
-    description: 'Standard: each voyage scores +1 for every trick you win and −1 for every serpent on your face-up cards. Alternative: serpents only, so each voyage scores −1 per serpent and tricks are worth nothing.',
+    values: { tricks: '+1 a trick', serpents: 'Tricks score nothing' },
+    description: 'Standard: every trick you win scores +1, on top of its cube and less its serpents. Alternative: the trick itself scores nothing, so only cubes and serpents count.',
+  },
+  CUBES: {
+    label: 'Cubes',
+    values: { silver: 'Silver on top', gold: 'Gold on top', none: 'No cubes' },
+    description: 'What there is to win on each island. Standard: a gold cube with a silver on top, so the silver has to go before anyone can win the gold. Alternatives: the gold on top, so it goes first; or no cubes at all, so the islands only set trumps.',
   },
 };
 
@@ -75,23 +80,24 @@ const CARGO_LINE = SUITS.map((k) => `<li>${badgeImg(k, 'how__badge')}<span>${esc
 /** The rules in plain steps: the setup, a trick in four steps, scoring and the rule book link. */
 export function howToPlayHtml() {
   return `<div class="how">
-    <p class="how__lead">One ship, eight islands, four cargoes. <b>Sinbad's island is trumps</b>, and every serpent played sends him on. Win tricks, dodge the serpents, and steer him somewhere that suits you.</p>
+    <p class="how__lead">One ship, eight islands, four cargoes. <b>Sinbad's island sets the trumps and the prize</b>, and every serpent played sends him on. Win the cubes, dodge the serpents, and steer him somewhere that suits you.</p>
     <div class="how__cards">
       <div class="how__fact"><b>40 cards</b><span>Four cargoes numbered <strong>1 to 10</strong></span>
         <ul class="how__suits" aria-label="The four cargoes">${CARGO_LINE}</ul></div>
       <div class="how__fact"><b>Serpents</b><span>One on every 1 and two on every 10: twelve in all</span></div>
+      <div class="how__fact"><b>Cubes ${cubeSvg('silver')}${cubeSvg('gold')}</b><span>A gold on every island, with a silver on top of it</span></div>
     </div>
     <h3 class="how__sub">Before the first trick</h3>
-    <p>Eight island cards, two of each cargo, are laid in a ring. Sinbad's ship starts on the first one. The player left of the dealer leads.</p>
+    <p>Eight island cards, two of each cargo, are laid in a ring, each with a gold cube and a silver cube on top. Sinbad's ship starts on the first one. The player left of the dealer leads.</p>
     <h3 class="how__sub">Playing a trick</h3>
     <ol class="how__steps">
       <li><h4>Play</h4><p>The leader plays any card. Everyone else must follow its cargo if they can. If you can't, play any card: a trump, or anything else.</p></li>
       <li><h4>Win</h4><p>The highest trump wins. If there are no trumps in the trick, the highest card of the cargo led wins.</p></li>
-      <li><h4>Take</h4><p>The winner takes the trick and leads next. Serpent cards lie face up in front of the winner; the rest go face down.</p></li>
-      <li><h4>Sail</h4><p>Sinbad sails clockwise, one island for every serpent in the trick: one for a 1, two for a 10. The island where he stops is trumps for the next trick. No serpents, no sailing.</p></li>
+      <li><h4>Take</h4><p>The winner takes the top cube from Sinbad's island, if there is one, and the cards. The silver has to go before the gold. Serpent cards lie face up in front of the winner. The winner leads next.</p></li>
+      <li><h4>Sail</h4><p>Sinbad sails clockwise, one island for every serpent in the trick: one for a 1, two for a 10. The island where he stops sets the next trick's trumps and prize. No serpents? He stays, and you play for the next cube down.</p></li>
     </ol>
     <h3 class="how__sub">Scoring</h3>
-    <p class="how__score">Each voyage: <b>+1 per trick won, &minus;1 per serpent</b>. A voyage ends when hands are empty; then a fresh ring is laid and the deal passes left. The game lasts one voyage per player (four at two players). The highest total wins; a tie goes to the most points in the final voyage, then is shared.</p>
+    <p class="how__score">Each voyage: <b>+1 per trick won, +1 per silver cube, +2 per gold cube, &minus;1 per serpent</b>. A voyage ends when hands are empty; then a fresh ring is laid with all its cubes and the deal passes left. The game lasts one voyage per player (four at two players). The highest total wins; a tie goes to the most points in the final voyage, then is shared.</p>
     <p class="how__link"><a href="${RULEBOOK_URL}" target="_blank" rel="noopener" data-action="rulebook">Read the full rule book (PDF)</a></p>
   </div>`;
 }
@@ -145,7 +151,7 @@ export function rulesPanelHtml(setup) {
   }).join('');
   return `<details class="rules" id="rules-panel">
       <summary><span>Playtest rules</span> <small id="rules-summary">standard</small></summary>
-      <p class="rules__intro">Three questions the designer is still testing, as switches. The standard rules are the default; a game with any other setting is a playtest game and is recorded with the rules it used.</p>
+      <p class="rules__intro">Four questions the designer is still testing, as switches. The standard rules are the default; a game with any other setting is a playtest game and is recorded with the rules it used.</p>
       ${rows}
       <button type="button" class="btn btn--quiet" data-action="reset-rules">Standard rules</button>
     </details>
@@ -170,7 +176,7 @@ export function landingHtml(levels, setup = DEFAULT_SETUP, message = '') {
       <h1 class="sr-only">${esc(GAME_NAME)}</h1>
       <div class="hero__text">
         <p class="hero__hook">${esc(GAME_TAGLINE)}</p>
-        <p class="hero__sub">A trick-taking card game of the seven seas for ${esc(AT_A_GLANCE.players)} players. Sinbad's island is trumps, and the serpents you play decide where he sails next. Play against bots or friends in your browser.</p>
+        <p class="hero__sub">A trick-taking card game of the seven seas for ${esc(AT_A_GLANCE.players)} players. Win the treasure on Sinbad's island before the serpents sail him away from it. Play against bots or friends in your browser.</p>
       </div>
     </header>
     <ul class="stats" aria-label="At a glance">
@@ -200,7 +206,7 @@ export function landingHtml(levels, setup = DEFAULT_SETUP, message = '') {
     </section>
     <section class="panel landing__ring" aria-labelledby="ring-title">
       <h2 id="ring-title">The ring of islands</h2>
-      <p>Eight island cards, two of each cargo, are shuffled into a new ring every voyage. The island where Sinbad stops is trumps.</p>
+      <p>Eight island cards, two of each cargo, are shuffled into a new ring every voyage. The island where Sinbad stops sets the next trumps and the next prize.</p>
       <ul class="landing__isles">${isles}</ul>
     </section>
     <footer class="footer">

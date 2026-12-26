@@ -32,6 +32,12 @@ export function legalCards(hand, ledSuit) {
 /** The trump cargo now: the cargo of the island Sinbad's ship is at (R4.2). Works on a state, a view or a board. */
 export const trumpsOf = (st) => st.ring[st.ship];
 
+/** R4.9 the cube the trick being played is for: the top one on Sinbad's island ('silver' | 'gold'), or null. */
+export const prizeOf = (st) => { const stack = st.cubes[st.ship]; return stack.length ? stack[stack.length - 1] : null; };
+
+/** What a cube scores (0 for no cube). */
+export const cubeValue = (cube, params) => (cube ? params.cubePoints[cube] : 0);
+
 /**
  * R4.16 what a legal card IS: 'lead' | 'follow' | 'trump' | 'discard'. A trump that is led is a 'lead'
  * and a trump played when trumps are led is a 'follow'; 'trump' is a trump played on another cargo.

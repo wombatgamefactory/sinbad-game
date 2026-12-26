@@ -14,7 +14,7 @@
 //  --rotate=1|0         1 (default): in game i seat s plays the bot listed at (s + i) mod n, so a bot's strength
 //                       is spread over every seat and seat effects cancel out of bot results. 0: list used as given.
 //  --jitter=N           N percent chance per decision of playing a random legal action instead of the bot's choice.
-//  --variant.CODE=VALUE a rules switch from the VARIANTS table, by code or name (twins, voyages, scoring; e.g.
+//  --variant.CODE=VALUE a rules switch from the VARIANTS table, by code or name (twins, voyages, scoring, cubes; e.g.
 //                       --variant.twins=apart); the engine's resolveVariants throws on a bad name or value.
 //  --const.NAME=VALUE   a numeric/JSON entry of the engine's CONSTANTS object (a probe, e.g. --const.TRICK_POINTS=2).
 //  --threads=N          worker threads (default 1). Results are identical for any N: games are independent.
@@ -124,11 +124,12 @@ export function recordGame(g, levels) {
     h: g.handLog.map((h) => {
       const dealt = Array.from({ length: g.n }, (_, s) => h.tricks.map((t) => t.plays.find((p) => p.seat === s).card));
       return {
-        s: h.scores, tw: h.tricksWon, sp: h.serpentsTaken, tp: h.tricksPlayed, tr: h.trumpsPlayed, tl: h.trumpWins, ds: h.discards,
+        s: h.scores, tw: h.tricksWon, sp: h.serpentsTaken, sv: h.silverTaken, gd: h.goldTaken, tp: h.tricksPlayed, tr: h.trumpsPlayed, tl: h.trumpWins, ds: h.discards,
         ca: h.tricks.filter((t) => t.serpents === 0).length,
         dc: h.tricks.filter((t) => trickWinner(t.plays, null).seat !== t.winner).length,
         sl: h.sails, il: h.islandsSailed, ch: h.trumpChanges, sc: h.sails - h.trumpChanges,
         tv: new Set(h.tricks.map((t) => t.trumps)).size,
+        bt: h.tricks.filter((t) => !t.cube).length,
         dl: h.dealer,
         hs: dealt.map((x) => handFeatures(x, g.params)),
       };

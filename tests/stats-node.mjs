@@ -125,11 +125,11 @@ function finishedGame(seed, seatTypes, rules = {}) {
   check('summary: seat kind helper', seatKind({ type: 'human' }) === 'human' && seatKind({ type: 'bot', level: 'hard' }) === 'hard');
   const html = statsHtml({ games: [r1, r2] }, 'all');
   const h3 = [...html.matchAll(/<h3>(.*?)<\/h3>/g)].map((m) => m[1]);
-  check('stats screen: the sections', ['Win rate by seat type', 'Win rate by seat position', 'Scores by player count', 'Trumps and serpents', 'Ties and the tiebreak', 'By rules'].every((s) => h3.includes(s)), h3.join(' | '));
-  check('stats screen: Trumps and serpents shows its measures; the tiebreak reads final voyage, then shared',
-    ['Trumps played in', 'Tricks won by a trump played in', 'Times Sinbad sailed', 'Islands sailed', 'Times trumps changed', 'Serpents taken'].every((w) => html.includes(w)) && /most points in the final voyage/.test(html) && /shared/.test(html));
+  check('stats screen: the sections', ['Win rate by seat type', 'Win rate by seat position', 'Scores by player count', 'Trumps, cubes and serpents', 'Ties and the tiebreak', 'By rules'].every((s) => h3.includes(s)), h3.join(' | '));
+  check('stats screen: Trumps, cubes and serpents shows its measures; the tiebreak reads final voyage, then shared',
+    ['Trumps played in', 'Tricks won by a trump played in', 'Times Sinbad sailed', 'Islands sailed', 'Times trumps changed', 'Serpents taken', 'Silver cubes won', 'Gold cubes won'].every((w) => html.includes(w)) && /most points in the final voyage/.test(html) && /shared/.test(html));
   check('stats screen: no rule words from other games or the earlier rules', !/summit|\bmob\b|sheep|chase|descent|climb|brumby|trooper|trades?\b|moor|compare variants/i.test(html));
-  check('summary: Sinbad totals add up over the selection', (() => { const x = sum.extra; return x.trumpsPlayed === r1.trumps_played + r2.trumps_played && x.sails === r1.sails + r2.sails && x.serpents === r1.serpents + r2.serpents && x.voyages === r1.hands + r2.hands && x.playerVoyages === r1.hands * 4 + r2.hands * 3 && summarise([r1, r2], 'twins-apart').extra.sails === r2.sails; })());
+  check('summary: Sinbad totals add up over the selection', (() => { const x = sum.extra; return x.trumpsPlayed === r1.trumps_played + r2.trumps_played && x.sails === r1.sails + r2.sails && x.serpents === r1.serpents + r2.serpents && x.silver === r1.silver + r2.silver && x.gold === r1.gold + r2.gold && x.silver > 0 && x.gold > 0 && x.voyages === r1.hands + r2.hands && x.playerVoyages === r1.hands * 4 + r2.hands * 3 && summarise([r1, r2], 'twins-apart').extra.sails === r2.sails; })());
   // Records from before the rules changed: kept, marked, never mixed in.
   {
     const old = (code) => { const o = roundTrip(r1); for (const k of ['edition', 'trumps_played', 'trump_wins', 'islands_sailed', 'trump_changes']) delete o[k]; return { ...o, rules_code: code, rules: { MOOR: 'clockwise', TIE: 'first', TRADE: 'mandatory', VOYAGES: 'players', SCORING: 'tricks' }, trades: 9, sails: 40, per_seat: { trades: [1, 2, 3, 3], sails: [9, 9, 9, 9], serpents: [3, 3, 3, 3], tricks_won: [1, 1, 1, 1] } }; };
@@ -142,11 +142,21 @@ function finishedGame(seed, seatTypes, rules = {}) {
     check('earlier games: marked once only, and saved so', st.load().games.map((g) => g.rules_code).join() === 'earlier,earlier+trade-optional,std,twins-apart' && JSON.parse(storage.map.get(STORE_KEY)).games[0].rules_code === 'earlier');
     const all = st.load().games;
     const x = summarise(all);
-    check('earlier games: counted as games, left out of the trumps and serpents totals', x.total === 4 && x.extra.games === 2 && x.extra.sails === r1.sails + r2.sails && x.byRules.map((r) => r.code).join() === 'std,earlier,earlier+trade-optional,twins-apart', x.byRules.map((r) => r.code).join());
+    check('earlier games: counted as games, left out of the trumps, cubes and serpents totals', x.total === 4 && x.extra.games === 2 && x.extra.sails === r1.sails + r2.sails && x.byRules.map((r) => r.code).join() === 'std,earlier,earlier+trade-optional,twins-apart', x.byRules.map((r) => r.code).join());
     const page = statsHtml({ games: all });
-    check('earlier games: named on the stats screen; on their own they show no trumps section', /Earlier rules \(a ship each\)/.test(page) && /Earlier rules, trade-optional/.test(page) && !BAD.test(page) && !/Trumps and serpents/.test(statsHtml({ games: all }, 'earlier')) && !BAD.test(statsHtml({ games: all }, 'earlier')));
+    check('earlier games: named on the stats screen; on their own they show no trumps section', /Earlier rules \(a ship each\)/.test(page) && /Earlier rules, trade-optional/.test(page) && !BAD.test(page) && !/Trumps, cubes and serpents/.test(statsHtml({ games: all }, 'earlier')) && !BAD.test(statsHtml({ games: all }, 'earlier')));
     const row = gameToRow(all[0]); const at = (c) => row[CSV_COLUMNS.indexOf(c)];
-    check('earlier games: the CSV leaves blank what meant something else then', row.length === CSV_COLUMNS.length && at('sails') === '' && at('trumps_played') === '' && at('rule_twins') === '' && at('rule_voyages') === 'players' && at('serpents') === r1.serpents);
+    check('earlier games: the CSV leaves blank what meant something else then', row.length === CSV_COLUMNS.length && at('sails') === '' && at('trumps_played') === '' && at('rule_twins') === '' && at('rule_voyages') === 'players' && at('serpents') === r1.serpents && at('silver_cubes') === '' && at('gold_by_seat') === '');
+  }
+  // Records of the one ship without cubes are today's CUBES=none.
+  {
+    const ship = (code) => { const o = roundTrip(r1); for (const k of ['silver', 'gold']) { delete o[k]; delete o.per_seat[k]; } delete o.rules.CUBES; return { ...o, edition: 'one-ship', rules_code: code }; };
+    const storage = fakeStorage();
+    storage.map.set(STORE_KEY, JSON.stringify({ v: 1, games: [ship('std'), ship('twins-apart'), r1] }));
+    const gs = createStatsStore(() => storage).load().games;
+    check('one-ship games: kept, and filed under the no-cubes switch once', gs.map((g) => g.rules_code).join() === 'cubes-none,twins-apart+cubes-none,std' && gs[0].rules.CUBES === 'none' && gs.every((g) => g.edition === EDITION) && !BAD.test(statsHtml({ games: gs })) && gameToRow(gs[0])[CSV_COLUMNS.indexOf('rule_cubes')] === 'none');
+    check('cubes: the record holds them by seat and by voyage, and the scores add up', r1.silver === r1.per_seat.silver.reduce((a, b) => a + b, 0) && r1.gold === r1.per_seat.gold.reduce((a, b) => a + b, 0)
+      && r1.hand_log.every((h) => h.scores.every((x, s) => x === h.tricks_won[s] + h.silver_taken[s] + 2 * h.gold_taken[s] - h.serpents_taken[s])));
   }
   check('stats screen: both rules codes, a filter, small-sample warnings, no raw values', /Standard rules/.test(html) && /twins-apart/.test(html) && /data-action="stats-filter"/.test(html) && /small sample/.test(html) && !BAD.test(html));
   check('stats screen: empty state and an unknown filter fall back', /No games recorded yet/.test(statsHtml({ games: [] })) && /2<\/b> games played/.test(statsHtml({ games: [r1, r2] }, 'nope')));

@@ -5,8 +5,9 @@
 // 40 cargo cards: four cargoes x 1-10. Serpents on every 1 (one) and every 10 (two). A ring of 8
 // islands (two per cargo) and ONE ship, Sinbad's: the cargo of his island is trumps. Follow the led
 // cargo if you can; if not, play anything. The highest trump wins, else the highest card of the led
-// cargo. After the trick the ship sails clockwise one island for every serpent in the trick.
-// +1 per trick, -1 per serpent taken.
+// cargo. Every island starts with a gold cube and a silver cube on top of it: the winner takes the top cube
+// of Sinbad's island, and only then does the ship sail, clockwise, one island for every serpent in the trick.
+// +1 per trick, +1 per silver cube, +2 per gold cube, -1 per serpent taken.
 //
 // Vocabulary in code: a "suit" is a CARGO (SUITS = CARGOES), a "hand" in the shared plumbing
 // (state.handNo, state.handLog, params.handsPerGame) is a VOYAGE. Events use voyage names.
@@ -54,6 +55,8 @@ export const CONSTANTS = {
   TRICK_POINTS: 1,
   /** R5.2 points per serpent taken. */
   SERPENT_POINTS: -1,
+  /** R5.2 points per cube, by kind. */
+  CUBE_POINTS: { silver: 1, gold: 2 },
   /** R1.4 islands per cargo in the ring (8 islands). */
   ISLANDS_PER_CARGO: 2,
   /** R4.10 islands the ship sails for each serpent in the trick. */
@@ -78,7 +81,7 @@ export const CONSTANTS = {
 /**
  * The Playtest rules (the Playtest switches). The panel on the setup page, the stats
  * filter, the CSV columns and rules_code are all generated from this table. Order is the fixed
- * rules code order: twins, voyages, scoring.
+ * rules code order: twins, voyages, scoring, cubes.
  * @type {VariantDef[]}
  */
 export const VARIANTS = [
@@ -92,9 +95,16 @@ export const VARIANTS = [
     description: 'Four: the game lasts four voyages at every player count; the deal still passes left each voyage.' },
   { id: 'V3', name: 'SCORING', code: 'scoring', values: ['tricks', 'serpents'], implemented: ['tricks', 'serpents'],
     default: 'tricks', rule: 'R5.2, R13.3', label: 'Scoring',
-    valueLabels: { tricks: '+1 a trick, -1 a serpent', serpents: 'Serpents only' },
-    description: 'Serpents only: a voyage scores -1 for each serpent on your face-up cards and nothing for tricks.' },
+    valueLabels: { tricks: '+1 a trick', serpents: 'Tricks score nothing' },
+    description: 'Tricks score nothing: a voyage scores only its cubes and -1 for each serpent on your face-up cards.' },
+  { id: 'V4', name: 'CUBES', code: 'cubes', values: ['silver', 'gold', 'none'], implemented: ['silver', 'gold', 'none'],
+    default: 'silver', rule: 'R3.6, R4.9, R13.4', label: 'Cubes',
+    valueLabels: { silver: 'Silver on top', gold: 'Gold on top', none: 'No cubes' },
+    description: 'Gold on top: the gold cube of an island is won before its silver. No cubes: the islands only set trumps.' },
 ];
+
+/** R3.6 the cubes each island starts with, bottom first, by CUBES value. */
+const CUBE_STACKS = { silver: ['gold', 'silver'], gold: ['silver', 'gold'], none: [] };
 
 /** Standard-rules values by name. Mutable on purpose (runtime probes); see header. */
 export const DEFAULT_RULES = Object.fromEntries(VARIANTS.map((v) => [v.name, v.default]));
@@ -153,7 +163,7 @@ export function rulesCode(rules, n) {
  * state.params by createGame, so a running game never sees a later --const change).
  * @returns {{ n:number, handSize:number, handsPerGame:number, deckSize:number, dealt:number,
  *   out:number, setAside:number, islands:number, trickPoints:number, serpentPoints:number,
- *   serpentsByNumber:object, islandsPerSerpent:number, serpentsInDeck:number }}
+ *   cubeStack:string[], cubePoints:object, serpentsByNumber:object, islandsPerSerpent:number, serpentsInDeck:number }}
  */
 export function deriveParams(rules, n) {
   if (!Number.isInteger(n) || n < CONSTANTS.MIN_PLAYERS || n > CONSTANTS.MAX_PLAYERS) {
@@ -181,6 +191,8 @@ export function deriveParams(rules, n) {
     islands: SUITS.length * CONSTANTS.ISLANDS_PER_CARGO, // 8
     trickPoints: rules.SCORING === 'serpents' ? 0 : CONSTANTS.TRICK_POINTS, // R5.2, R13.3
     serpentPoints: CONSTANTS.SERPENT_POINTS,
+    cubeStack: [...CUBE_STACKS[rules.CUBES]], // R3.6, bottom first
+    cubePoints: { ...CONSTANTS.CUBE_POINTS }, // R5.2
     serpentsByNumber,
     serpentsInDeck,
     islandsPerSerpent: CONSTANTS.ISLANDS_PER_SERPENT,

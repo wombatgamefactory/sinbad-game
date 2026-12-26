@@ -12,7 +12,7 @@ import { boardFromState, reduceBoard, buildFrames, sameBoard } from '../src/ui/b
 import { trickSentence, tiebreakText, turnPrompt, previewText, winnerBanner, tiedGroups, waitingText, handEndText, playSituation, situationText, serpentsText, signed } from '../src/ui/text.js';
 import { previewCard } from '../src/ui/preview.js';
 import { makeVm } from '../src/ui/viewmodel.js';
-import { tableHtml, seatsHtml, handBoxHtml, sideHtml, coverHtml, handSummaryHtml, gameEndHtml, statusHtml, endBarHtml, ringHtml, trickHtml, seatHtml } from '../src/ui/components.js';
+import { tableHtml, seatsHtml, handBoxHtml, sideHtml, coverHtml, handSummaryHtml, gameEndHtml, statusHtml, endBarHtml, ringHtml, trickHtml, seatHtml, prizeChipHtml } from '../src/ui/components.js';
 import { landingHtml, howToPlayHtml, rulesPanelHtml, seatTypeOptions, uniqueNames, DEFAULT_SETUP, RULEBOOK_URL, safeCode, PLAYER_COUNTS, humanCount, variantText } from '../src/ui/landing.js';
 import { SHIP_ID, shipImg, useManifest, assetUrl, builtInIds, img, cardImg, cardBackImg, badgeImg, esc } from '../src/ui/assets.js';
 import { GAME_NAME, GAME_SLUG, GAME_TAGLINE, PUBLISH_URL } from '../src/game-config.js';
@@ -70,8 +70,9 @@ const BAD = /undefined|NaN|\[object/;
   const ev = play(g, 'spice-4', 'amber-10', 'silk-5');
   const won = ev.find((e) => e.type === 'trick-won');
   const s = trickSentence(g.tricks[0], won, names);
-  check('sentence: a lead, a follow, a discard and a trump, the winner and the serpents', s === 'Mia led Spice 4; Sam followed with Spice 7; Ann discarded Amber 10; Bo trumped with Silk 5 and wins. Bo takes 2 serpents.', s);
+  check('sentence: a lead, a follow, a discard and a trump, the winner and the serpents', s === 'Mia led Spice 4; Sam followed with Spice 7; Ann discarded Amber 10; Bo trumped with Silk 5 and wins. Bo takes the silver and 2 serpents.', s);
   check('banner: says who won with what, and a trump', winnerBanner({ winner: 1, card: 'silk-9', mode: 'trump' }, names) === 'Sam wins with Silk 9 (a trump)');
+  check('banner: the cube, with or without serpents', winnerBanner({ winner: 1, card: 'silk-9', mode: 'lead', cube: 'gold' }, names) === 'Sam wins with Silk 9, taking the gold' && winnerBanner({ winner: 1, card: 'silk-9', mode: 'lead', cube: 'silver', serpents: 1 }, names) === 'Sam wins with Silk 9, taking the silver and 1 serpent');
   check('banner: second person for You, and the serpents', winnerBanner({ winner: 0, card: 'spice-9', mode: 'lead', serpents: 2 }, ['You', 'Sam']) === 'You win with Spice 9, taking 2 serpents');
   const t = (hand, lead = 'spice-4', opts = {}) => {
     const x = position({ players: 3, hands: [[lead, 'pearls-1', 'pearls-5'], hand, ['spice-2', 'pearls-2', 'pearls-6']], leader: 0, ...opts });
@@ -80,7 +81,9 @@ const BAD = /undefined|NaN|\[object/;
     return viewFor(x, 1);
   };
   const lead = position({ players: 3, hands: [['spice-4', 'pearls-1'], ['silk-3', 'amber-3'], ['spice-2', 'pearls-2']], leader: 0 });
-  check('prompt: a lead names the trumps', /^You lead\..*Silk is trumps\.$/.test(turnPrompt(viewFor(lead, 0))), turnPrompt(viewFor(lead, 0)));
+  check('prompt: a lead names the prize and the trumps', /^You lead, for a silver cube\. .*Silk is trumps\.$/.test(turnPrompt(viewFor(lead, 0)))
+    && (() => { const x = cloneState(lead); x.cubes[0] = ['gold']; const y = cloneState(lead); y.cubes[0] = []; return /for a gold cube\./.test(turnPrompt(viewFor(x, 0))) && /^You lead\. No cubes are left here\. Play/.test(turnPrompt(viewFor(y, 0))); })()
+    && /^You lead\. Play/.test(turnPrompt(viewFor(position({ players: 3, hands: [['spice-1', 'spice-2'], ['spice-3', 'silk-2'], ['spice-4', 'silk-3']], rules: { CUBES: 'none' } }), 0))), turnPrompt(viewFor(lead, 0)));
   check('prompt: must follow; the only card', /You hold Spice, so you must follow/.test(turnPrompt(t(['spice-3', 'spice-9', 'silk-3']))) && /Spice 3 is the only card you can play/.test(turnPrompt(t(['spice-3', 'silk-9', 'silk-3']))));
   check('prompt: void with a trump, and void without', /Silk is trumps and can win; any other card cannot/.test(turnPrompt(t(['silk-3', 'amber-9', 'amber-3']))) && /You have no trumps, so it cannot win/.test(turnPrompt(t(['pearls-3', 'amber-9', 'amber-3']))));
   const sit = (v) => situationText(playSituation(v));
@@ -102,7 +105,7 @@ const BAD = /undefined|NaN|\[object/;
   check('tiebreak text: no tie at the top says nothing', tiebreakText(mk([0], [0], false, false, [3, 2, 1]), names) === '');
   check('tied groups: only groups of two or more', JSON.stringify(tiedGroups({ ranking: [{ seat: 0, total: 9 }, { seat: 1, total: 9 }, { seat: 2, total: 4 }] })) === '[[0,1]]');
   check('voyage end text: names every score, with the arithmetic when given', handEndText({ handNo: 0, scores: [3, 5, 0] }, names) === 'Voyage 1 scores: Ann 3, Bo 5, Cy 0.'
-    && handEndText({ handNo: 1, scores: [1, -2, 0], lines: [{ trickScore: 3, serpentScore: -2 }, { trickScore: 1, serpentScore: -3 }, { trickScore: 0, serpentScore: 0 }] }, names) === 'Voyage 2 scores: Ann +3 -2 = 1, Bo +1 -3 = -2, Cy +0 +0 = 0.');
+    && handEndText({ handNo: 1, scores: [1, -2, 0], lines: [{ trickScore: 3, cubeScore: 2, serpentScore: -4 }, { trickScore: 1, cubeScore: 0, serpentScore: -3 }, { trickScore: 0, cubeScore: 0, serpentScore: 0 }] }, names) === 'Voyage 2 scores: Ann +3 +2 -4 = 1, Bo +1 +0 -3 = -2, Cy +0 +0 +0 = 0.');
   check('waiting text: bot, human, You and the end', waitingText({ phase: 'play', toAct: 1 }, names, ['human', 'easy', 'human']) === 'Bo is thinking.'
     && waitingText({ phase: 'play', toAct: 0 }, ['You', 'x'], ['human', 'easy']) === 'You are to play.' && waitingText({ phase: 'over', toAct: null }, names, []) === 'Game over.');
 }
@@ -125,17 +128,17 @@ const BAD = /undefined|NaN|\[object/;
   const names = ['A', 'B', 'C', 'D'];
   check('preview: the last card of a trick knows the final result', last.final && !last.wins && last.winnerSeat === 1 && lastWin.final && lastWin.wins);
   check('preview: the last card of a trick knows the serpents it takes and where Sinbad goes', lastWin.serpents === 2 && lastWin.sailTo === 2 && lastWin.sailToCargo === 'amber' && last.serpents === 0
-    && /Sinbad then sails to island 3 \(Amber\): Amber becomes trumps\.$/.test(previewText(lastWin, names)) && /No serpents, so Silk stays trumps\.$/.test(previewText(last, names)), previewText(lastWin, names));
+    && /Sinbad then sails to island 3 \(Amber\): Amber becomes trumps, for a silver\.$/.test(previewText(lastWin, names)) && /wins the trick, the silver and 2 serpents: 0 points\./.test(previewText(lastWin, names)) && /No serpents, so Silk stays trumps, for a gold\.$/.test(previewText(last, names)), previewText(lastWin, names));
   const g2 = position({ hands: [['spice-8', 'spice-1', 'pearls-1'], ['silk-2', 'amber-9', 'pearls-10'], ['spice-3', 'spice-5', 'pearls-3'], ['spice-4', 'spice-10', 'pearls-4']], leader: 0 });
   const lead1 = previewCard(g2, 'spice-1');
-  check('preview: a serpent lead says where Sinbad would go as it stands; a clean lead says nothing about sailing', / 1 serpent so far: Sinbad would sail to island 2 \(Spice\)\.$/.test(previewText(lead1, names)) && !/Sinbad/.test(previewText(previewCard(g2, 'spice-8'), names)));
+  check('preview: a serpent lead says where Sinbad would go as it stands; a clean lead says nothing about sailing', / 1 serpent so far: Sinbad would sail to island 2 \(Spice\), for a silver\.$/.test(previewText(lead1, names)) && !/Sinbad/.test(previewText(previewCard(g2, 'spice-8'), names)));
   play(g2, 'spice-1');
   const tr = previewCard(g2, 'silk-2'); const dis = previewCard(g2, 'pearls-10');
   check('preview: a trump would win and is named as one; a discard cannot', tr.mode === 'trump' && tr.wins && /It is a trump\./.test(previewText(tr, names)) && dis.mode === 'discard' && !dis.wins && /it cannot win/.test(previewText(dis, names)));
   check('preview: serpents already in the trick are counted (1 + 2 = 3 islands)', dis.serpents === 3 && dis.sailTo === 3 && tr.serpents === 1);
   const same = position({ players: 2, hands: [['spice-4', 'spice-6'], ['spice-1', 'spice-9']], ship: 3, leader: 0 });
   play(same, 'spice-4');
-  check('preview: a sail to a matching island says trumps stay', /to island 5 \(Pearls\): Pearls stays trumps\./.test(previewText(previewCard(same, 'spice-1'), names)));
+  check('preview: a sail to a matching island says trumps stay', /to island 5 \(Pearls\): Pearls stays trumps, for a silver\./.test(previewText(previewCard(same, 'spice-1'), names)));
   check('preview text: short enough for the space kept for it on a phone (five lines), with the longest names', [lead, lose, win, last, lastWin, tr, dis, lead1].every((p) => previewText(p, Array(4).fill('Bartholomew Jone')).length <= 170), String(Math.max(...[lead, lose, win, last, lastWin, tr, dis, lead1].map((p) => previewText(p, Array(4).fill('Bartholomew Jone')).length))));
   check('preview text: reads as English with no raw values', [lead, lose, win, last, lastWin, tr, dis].every((p) => !BAD.test(previewText(p, names)) && previewText(p, names).length > 10));
   check('cloneState: a deep, independent copy', (() => { const c = cloneState(g); c.hands[0].pop(); c.totals[0] = 99; return g.totals[0] !== 99 && JSON.stringify(cloneState(g)) === JSON.stringify(g); })());
@@ -233,7 +236,7 @@ function diffKeys(a, b) {
   const how = howToPlayHtml();
   const steps = ['Play', 'Win', 'Take', 'Sail'];
   check('how to play: the four steps in order, the scoring and the 1 to 10 range', steps.every((k, i) => how.includes(`<h4>${k}</h4>`) && (i === 0 || how.indexOf(`<h4>${k}</h4>`) > how.indexOf(`<h4>${steps[i - 1]}</h4>`)))
-    && /\+1 per trick won, &minus;1 per serpent/.test(how) && /One on every 1 and two on every 10/.test(how) && /one for a 1, two for a 10/.test(how) && /1 to 10/.test(how));
+    && /\+1 per trick won, \+1 per silver cube, \+2 per gold cube, &minus;1 per serpent/.test(how) && /takes the top cube from Sinbad's island/.test(how) && /silver has to go before the gold/.test(how) && /One on every 1 and two on every 10/.test(how) && /one for a 1, two for a 10/.test(how) && /1 to 10/.test(how));
   check('landing: the panel marks the standard value and has a reset', /\(standard\)/.test(rulesPanelHtml(DEFAULT_SETUP)) && /data-action="reset-rules"/.test(html));
   check('landing: Play forced cards for me is off by default and explained', /Play forced cards for me/.test(html) && !/id="autoPlayForced" checked/.test(html));
   check('landing: How to play and the rule book link are on the page', /How to play/.test(html) && html.includes(RULEBOOK_URL) && howToPlayHtml().includes(RULEBOOK_URL));
@@ -334,11 +337,19 @@ function diffKeys(a, b) {
   check('ring: the middle names the trumps', /ring__trumps" data-cargo="silk"/.test(r0) && />Trumps</.test(r0));
   const marks = [...r0.matchAll(/data-island="(\d)"[\s\S]*?<\/li>/g)].map((m) => { const k = /isle__need"[^>]*>(\d)/.exec(m[0]); return k ? Number(k[1]) : 0; });
   check('ring: the next four islands say how many serpents would bring Sinbad there', JSON.stringify(marks) === '[0,1,2,3,4,0,0,0]', marks.join());
-  check('ring: every island is described for a screen reader, trumps and distance included', /aria-label="Island 1, Silk\. Sinbad is here: Silk is trumps\."/.test(r0) && /aria-label="Island 4, Pearls\. 3 serpents would bring Sinbad here\."/.test(r0));
+  check('ring: every island is described for a screen reader, trumps and distance included', /aria-label="Island 1, Silk\. Sinbad is here: Silk is trumps\. A silver cube on a gold one\."/.test(r0) && /aria-label="Island 4, Pearls\. 3 serpents would bring Sinbad here\. A silver cube on a gold one\."/.test(r0));
+  check('ring: a stack on every island, and the prize in the middle and by the hand', (r0.match(/data-cubes="gold-silver"/g) || []).length === 8 && /ring__prize" data-prize="silver"/.test(r0) && /data-prize="silver"[^>]*aria-label="This trick is for a silver cube, worth 1"/.test(prizeChipHtml(mk(start))));
+  {
+    const x = cloneState(start); x.cubes[0] = []; x.cubes[1] = ['gold'];
+    const h = ringHtml(mk(x));
+    check('ring: an island with only the gold left, and one with none', (h.match(/data-cubes="gold"/g) || []).length === 1 && (h.match(/data-cubes=/g) || []).length === 7 && /No cubes left\."/.test(h) && /data-prize="none"/.test(h) && /No cube</.test(prizeChipHtml(mk(x))));
+    const none = position({ hands: start.hands, rules: { CUBES: 'none' } });
+    check('CUBES=none: no cube, prize or cubes column anywhere', !/cube|prize/i.test(ringHtml(mk(none))) && prizeChipHtml(mk(none)) === '' && !/cube/i.test(seatHtml(mk(none), 0)));
+  }
   check('ring: no serpents in the trick, no landing mark', !/is-landing/.test(r0));
   play(start, 'spice-4', 'spice-7', 'amber-10');
   const r1 = ringHtml(mk(start));
-  check('ring: two serpents down: island 3 is marked as where he would sail, and the caption says so', (r1.match(/is-landing/g) || []).length === 1 && /data-island="2"[^>]*><div class="isle isle--amber is-landing"/.test(r1) && /2 serpents in the trick: Sinbad would sail to island 3 \(Amber\) as it stands\./.test(r1));
+  check('ring: two serpents down: island 3 is marked as where he would sail, and the caption says so', (r1.match(/is-landing/g) || []).length === 1 && /data-island="2"[^>]*><div class="isle isle--amber is-landing"/.test(r1) && /2 serpents in the trick: Sinbad would sail to island 3 \(Amber\) as it stands\. Next prize: a silver\./.test(r1));
   const trick = trickHtml(mk(start));
   check('trick: cards in play order, the discard marked cannot win, the best card named, a slot for the last player', /Leads/.test(trick) && /Discard: can&#39;t win/.test(trick) && /tplay is-best/.test(trick) && /Best so far/.test(trick) && /Sam is winning with Spice 7/.test(trick) && /tplay--empty/.test(trick) && /2 serpents/.test(trick));
   const tr = position({ hands: [['spice-4', 'pearls-2', 'pearls-3'], ['spice-3', 'silk-3', 'silk-4'], ['silk-9', 'silk-2', 'amber-4'], ['silk-8', 'silk-5', 'amber-5']], leader: 0 });

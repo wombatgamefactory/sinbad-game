@@ -7,7 +7,7 @@
 //      cards are the set-aside.
 //   2. In EACH world, play every candidate action, then finish the voyage with the Medium policy for
 //      EVERY seat (this one included), using the real engine (applyAction): every sail, every change of
-//      trumps, the serpents taken and the reckoning are all played out. That is how Hard plans for where
+//      trumps, every cube, the serpents taken and the reckoning are all played out. That is how Hard plans for where
 //      Sinbad will land: a card that steers him somewhere good scores better over the rest of the voyage.
 //   3. Score a rollout by the final-score margin: my running total minus the best rival's when the voyage
 //      ends ("expected game margin, given the totals so far"). An action's score is the mean over worlds.
@@ -70,6 +70,8 @@ function cloneWorld(s) {
     wonPiles: s.wonPiles.map(() => []),
     tricksWon: s.tricksWon.slice(),
     serpentsTaken: s.serpentsTaken.slice(),
+    cubes: s.cubes.slice(), // the engine replaces a stack, never changes one in place
+    cubesTaken: s.cubesTaken.slice(),
     voyageStats: { ...v, trumpsPlayed: v.trumpsPlayed.slice(), trumpWins: v.trumpWins.slice(), discards: v.discards.slice() },
     trick: s.trick ? { ...s.trick, plays: s.trick.plays.slice() } : null,
     tricks: s.tricks.slice(),

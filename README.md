@@ -2,7 +2,7 @@
 
 A trick-taking card game for 2 to 5 players (best with 3 or 4), played in the browser. About 25 to 35 minutes a game, ages 10 and up.
 
-*Every serpent bites. Every serpent steers.* Eight islands, four cargoes, one ship. The island where Sinbad stops is trumps, and after every trick he sails on, one island for every serpent in it. Win tricks, dodge the serpents, and steer him somewhere that suits your hand.
+*Every serpent bites. Every serpent steers.* Eight islands, four cargoes, one ship. The island where Sinbad stops sets the trumps and the prize, and after every trick he sails on, one island for every serpent in it. Win the cubes, dodge the serpents, and steer him somewhere that suits your hand.
 
 **Play it online: <https://www.wombatgamefactory.com/sinbad-game/>**
 
@@ -10,28 +10,30 @@ A trick-taking card game for 2 to 5 players (best with 3 or 4), played in the br
 
 - The deck is 40 cargo cards in four cargoes (Spice, Pearls, Silk and Amber), numbered 1 to 10. Every 1 carries one **serpent** and every 10 carries two, twelve in all.
 - A ring of 8 **island** cards is laid out, two of each cargo, in any order. Sinbad's ship starts on the first one. **The cargo of the island he is at is trumps.**
+- Every island starts with a gold **cube** and a silver cube on top of it.
 - Everyone is dealt 13 cards (2 or 3 players), 10 (4 players) or 8 (5 players); the rest are set aside, unseen.
 - The player left of the dealer leads any card. On every trick:
   - **Play.** If you hold the cargo that was led, you must play one of those cards. If you don't, play any card: a trump, or anything else.
   - **Win.** The highest trump wins. If there are no trumps in the trick, the highest card of the cargo led wins.
-  - **Take.** The winner takes the cards and leads the next trick. Serpent cards lie face up in front of the winner.
-  - **Sail.** Sinbad sails clockwise, one island for every serpent in the trick (one for a 1, two for a 10). The island where he stops is trumps for the next trick. He never moves during a trick.
-- **Scoring.** A voyage (one deal) scores +1 for every trick you won and -1 for every serpent on the cards you won. Scores can go negative.
+  - **Take.** The winner takes the top cube from Sinbad's island, if there is one, and the cards, and leads the next trick. The silver has to go before anyone can win the gold. Serpent cards lie face up in front of the winner.
+  - **Sail.** Sinbad sails clockwise, one island for every serpent in the trick (one for a 1, two for a 10). The island where he stops sets the next trick's trumps and prize. With no serpents he stays, and the next trick is for the next cube down. He never moves during a trick.
+- **Scoring.** A voyage (one deal) scores +1 for every trick you won, +1 for every silver cube, +2 for every gold cube and -1 for every serpent on the cards you won. Scores can go negative.
 - A game is one voyage per player (four voyages at two players), and the deal passes left each time. The highest total wins. If totals are tied, the tied player with the most points in the final voyage wins; if that is level too, the win is shared.
 
-The printed rule book is in [`rules/`](rules/sinbad-rule-book-v8.pdf), and the page has a short how-to-play.
+The printed rule book is in [`rules/`](rules/sinbad-rule-book-v9.pdf), and the page has a short how-to-play.
 
 ## What is in the game
 
 - 2 to 5 seats. Each seat can be a human or an Easy, Medium or Hard bot. Set every seat to a bot to watch a game.
 - Pass and play: with two or more humans on one device, a cover hides each hand between turns.
-- The ring shows where Sinbad is and how many serpents would bring him to each of the next four islands. While a trick is being played, the island he would reach is marked. A chip beside your hand always names the trumps, trumps in your hand are tagged, and each card tells you whether it would win as the trick stands and where Sinbad would sail.
+- The ring shows where Sinbad is and how many serpents would bring him to each of the next four islands. While a trick is being played, the island he would reach is marked. Chips beside your hand always name the trumps and the cube you are playing for, trumps in your hand are tagged, and each card tells you whether it would win as the trick stands what the trick would score, and where Sinbad would sail.
 - For learners, you play every card yourself, even when only one is legal. Tick "Play forced cards for me" on the setup screen to have those played automatically.
-- **Playtest rules.** A collapsed panel on the setup page holds three switches, each with the standard rule as the default. A game with any other setting is a playtest game, and its result is recorded with the rules it used.
+- **Playtest rules.** A collapsed panel on the setup page holds four switches, each with the standard rule as the default. A game with any other setting is a playtest game, and its result is recorded with the rules it used.
   - *Matching islands*: two islands of the same cargo may be neighbours in the ring (standard), or never.
   - *Voyages*: one per player, four at two players (standard), or four at every player count.
-  - *Scoring*: +1 a trick and -1 a serpent (standard), or serpents only.
-- A local stats screen with CSV and JSON export. Results stay in your browser. Games from before the rules changed in December 2026 (when every player had a ship and there were no trumps) are kept and listed as earlier rules.
+  - *Scoring*: tricks score +1 (standard), or nothing, so that only cubes and serpents count.
+  - *Cubes*: silver on top of gold (standard), gold on top, or no cubes.
+- A local stats screen with CSV and JSON export. Results stay in your browser. Games from before the rules changed in December 2026 (when every player had a ship and there were no trumps) are kept and listed as earlier rules; games with the one ship but no cubes are listed under the *no cubes* switch.
 - A built-in "report a problem" button (also Ctrl+Shift+B) that saves a JSON snapshot of the game as it stands, for bug reports. Nothing is sent automatically; it prepares an email to info@wombatgamefactory.com.
 - The live site uses Google Analytics behind a cookie-consent banner. It counts games started, voyages finished, games finished and games left unfinished, and for each finished game sends a short anonymous summary: number of players, the kinds of seat (human or bot level), the rules code, the kind of seat that won (human, a bot level, or shared), the winning score and margin, whether the tiebreak was used, the number of tricks and of sails, and the game's length in seconds. It also counts when the stats screen or the rules are opened and when a playtest switch is changed. No names or free text are sent. Neither the banner nor Analytics loads on localhost.
 
@@ -72,7 +74,7 @@ npm run sweep   # checks that nothing private or oversized is in the files that 
 
 - **Easy** plays a random legal card.
 - **Medium** follows a short list of rules of thumb for which card to play, looking one trick ahead and using only what it can see.
-- **Hard** samples the cards it cannot see, plays each candidate move out over those samples, and picks the one with the best expected score. That includes where Sinbad would sail and what would be trumps next. It runs in a Web Worker so the page never freezes.
+- **Hard** samples the cards it cannot see, plays each candidate move out over those samples, and picks the one with the best expected score. That includes where Sinbad would sail and what would be trumps, and to win, next. It runs in a Web Worker so the page never freezes.
 
 The simulator can also seat some fixed-policy players that the page does not offer, for example one that never plays a serpent while it has another legal card.
 

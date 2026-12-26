@@ -11,8 +11,8 @@
 //   kind 'game', schema, seed, n, rules, params, rulesCode, rng, deals, manualSeats,
 //   firstDealer, dealer, handNo, handSize,
 //   phase 'play' | 'voyageEnd' | 'over', toAct, leader,
-//   ring, islandFaces, ship (the trump cargo is ring[ship]),
-//   hands, setAside, serpentRows, wonPiles, tricksWon, serpentsTaken, voyageStats,
+//   ring, islandFaces, ship (the trump cargo is ring[ship]), cubes (per island, bottom first),
+//   hands, setAside, serpentRows, wonPiles, tricksWon, serpentsTaken, cubesTaken, voyageStats,
 //   trickNo, trick, tricks, handLog, totals, measures, result.
 //
 // 'voyageEnd' is a transient phase (R8.4): it is set while a voyage is reckoned inside applyAction.
@@ -40,6 +40,9 @@ export function emptyMeasures(n) {
     tricksWon: filled(n, () => 0), // over the game, by seat
     serpentsTaken: filled(n, () => 0),
     trumpsBySeat: filled(n, () => 0),
+    silver: filled(n, () => 0), // cubes taken over the game, by seat
+    gold: filled(n, () => 0),
+    bareTricks: 0, // tricks won with no cube left on the island
   };
 }
 
@@ -120,6 +123,7 @@ export function dealHand(state, events) {
   state.islandFaces = ringFaces;
   state.ring = ringFaces.map(islandFaceCargo);
   state.ship = 0; // R3.5 the ship starts on the first island laid: its cargo is trumps
+  state.cubes = ringFaces.map(() => [...params.cubeStack]); // R3.6 every island gets its cubes, gold under silver
 
   // R3.2 / R3.3 deal by player count; the rest are set aside unseen.
   let packets;
@@ -142,6 +146,7 @@ export function dealHand(state, events) {
   state.wonPiles = filled(n, () => []);
   state.tricksWon = filled(n, () => 0);
   state.serpentsTaken = filled(n, () => 0);
+  state.cubesTaken = filled(n, () => []);
   state.voyageStats = emptyVoyageStats(n);
   state.trick = null;
   state.tricks = [];
@@ -155,7 +160,7 @@ export function dealHand(state, events) {
       type: 'voyage-started', handNo: h, voyage: h + 1, handsPerGame: params.handsPerGame, dealer: state.dealer, leader: state.leader,
       handSize: k, setAsideCount: state.setAside.length,
     });
-    events.push({ type: 'ring-laid', handNo: h, ring: [...state.ring], islandFaces: [...state.islandFaces], ship: state.ship, trumps: state.ring[state.ship] });
+    events.push({ type: 'ring-laid', handNo: h, ring: [...state.ring], islandFaces: [...state.islandFaces], ship: state.ship, trumps: state.ring[state.ship], cubes: state.cubes.map((c) => [...c]) });
   }
 }
 
@@ -189,7 +194,7 @@ export function startGame(opts = {}) {
 
   const state = {
     kind: 'game',
-    schema: 2,
+    schema: 3,
     seed: String(seed),
     n,
     rules, // resolved Playtest switches (VARIANTS)
@@ -208,12 +213,14 @@ export function startGame(opts = {}) {
     ring: [], // R3.1 the 8 islands clockwise: cargo id per island index 0..7 (public)
     islandFaces: [], // art per island index: 'island-<cargo>-<a|b>' (cosmetic)
     ship: 0, // island index of Sinbad's ship; ring[ship] is the trump cargo (public)
+    cubes: [], // cubes left on each island, bottom first: the last one is the prize (public)
     hands: filled(n, () => []), // HIDDEN: each seat's cards, sorted
     setAside: [], // HIDDEN from everyone: the cards not dealt (R3.3), sorted
     serpentRows: filled(n, () => []), // PUBLIC: face-up serpent cards won this voyage, in the order taken (R4.9)
     wonPiles: filled(n, () => []), // face-down won cards this voyage (contents hidden in the view; counts public)
     tricksWon: filled(n, () => 0), // tricks won this voyage (R5.4)
     serpentsTaken: filled(n, () => 0), // serpents on each seat's face-up cards this voyage
+    cubesTaken: filled(n, () => []), // PUBLIC: cubes won this voyage, in the order taken ('silver' | 'gold')
     voyageStats: emptyVoyageStats(n), // per-voyage counters (R5.6)
     trickNo: 0, // completed tricks this voyage
     trick: null, // the trick being played (see actions.js)

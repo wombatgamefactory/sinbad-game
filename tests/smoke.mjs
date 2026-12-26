@@ -79,6 +79,9 @@ function invariants(evs, state, ctx) {
       const serpents = plays.reduce((a, p) => a + cardSerpents(p.card), 0);
       const sailed = evs.filter((x) => x.type === 'sailed' && x.handNo === e.handNo && x.trickNo === e.trickNo);
       if (sailed.length !== (serpents ? 1 : 0)) return `R4.10 ${serpents} serpents, ${sailed.length} sails`;
+      const cubes = evs.filter((x) => x.type === 'cube-taken' && x.handNo === e.handNo && x.trickNo === e.trickNo);
+      if (cubes.length !== (e.cube ? 1 : 0) || (e.cube && (cubes[0].seat !== e.winner || cubes[0].cube !== e.cube || cubes[0].points !== e.cubePoints))) return 'R4.9 the cube';
+      if (cubes.length && sailed.length && (evs.indexOf(cubes[0]) > evs.indexOf(sailed[0]) || cubes[0].island !== sailed[0].from)) return 'R4.9 the cube comes from the island before the sail';
       if (serpents && (sailed[0].islands !== serpents || sailed[0].to !== (sailed[0].from + serpents) % 8)) return 'R4.10 the wrong number of islands';
     } else if (e.type === 'voyage-ended') {
       const rec = state.handLog[e.handNo];

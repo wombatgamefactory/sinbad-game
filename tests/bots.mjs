@@ -248,18 +248,20 @@ const info = (s) => console.log(`  info: ${s}`);
   const DECK = fullDeck();
   const cardOf = (c) => DECK[fx.alphabet.indexOf(c)];
   const t = { n: 0, det: 0, outside: 0, uncovered: 0, ties: 0 };
+  const prizes = [0, 0, 0];
   const branch = { lead: 0, follow: 0, void: 0 };
   const sample = [];
   fx.play.forEach((r, idx) => {
     t.n++;
-    const params = deriveParams(resolveVariants({}), r.n);
+    const params = deriveParams(resolveVariants({ CUBES: r.x }), r.n);
     const plays = [...r.t].map((c) => ({ card: cardOf(c) }));
     const trick = plays.length ? { plays, ledSuit: cardSuit(plays[0].card), trumps: SUITS[r.u] } : null;
     const legal = [...r.c].map((c) => ({ type: 'play', card: cardOf(c) }));
     branch[!trick ? 'lead' : cardSuit(legal[0].card) === trick.ledSuit && legal.every((a) => cardSuit(a.card) === trick.ledSuit) ? 'follow' : 'void']++;
     const ok = new Set([...r.k].map(cardOf));
     if (ok.size > 1) t.ties++;
-    const ctx = { n: r.n, trick, params };
+    const ctx = { n: r.n, trick, params, prize: r.z, trumps: SUITS[r.u] };
+    prizes[r.z]++;
     const det = mediumChoose(ctx, legal, null).card;
     if (!ok.has(det)) { t.det++; if (sample.length < 4) sample.push(`#${idx} ${det} not in ${[...ok]}`); }
     const rng = makeRng(`match-${idx}`);
@@ -271,15 +273,18 @@ const info = (s) => console.log(`  info: ${s}`);
   check(`decision-match: on all ${t.n} recorded positions Medium (no rng) plays a card the Python can play`, t.det === 0 && t.n > 1500, `${t.det}: ${sample.join(' | ')}`);
   check('decision-match: with an rng it never plays any other card, and reaches every one the Python can', t.outside === 0 && t.uncovered === 0, JSON.stringify(t));
   check('decision-match: leads, follows and void hands are all well covered', Object.values(branch).every((x) => x >= 150), JSON.stringify(branch));
+  check('decision-match: positions with no cube, a silver and a gold to win are all well covered', prizes.every((x) => x >= 300), prizes.join());
   info(`decision-match: ${t.n} positions (${JSON.stringify(branch)}), ${t.ties} with a tie`);
 }
 
 // ---------- 5. Medium's habits on hand-built positions (Silk is trumps unless said) ----------
+// The plain habits are shown with no cube to win (CUBES=none); the cube habits follow.
 const med = (g, seat, rng = null) => getBot('medium').chooseAction(viewFor(g, seat), rng).card;
 /** 4 players: seat 0 leads `lead`, seat 1 holds `hand` and is to act. */
 const facing = (lead, hand, opts = {}) => {
   const filler = ['amber-6', 'amber-7', 'pearls-8', 'pearls-7'].filter((c) => !hand.includes(c));
-  const g = position({ hands: [[lead, filler[0], filler[1]], hand, ['spice-2', 'pearls-3', 'amber-3'], ['spice-6', 'pearls-6', 'amber-4']], leader: 0, ...opts });
+  const g = position({ hands: [[lead, filler[0], filler[1]], hand, ['spice-2', 'pearls-3', 'amber-3'], ['spice-6', 'pearls-6', 'amber-4']], leader: 0, ...opts, rules: { CUBES: 'none', ...(opts.rules || {}) } });
+  if (opts.top) g.cubes[g.ship] = opts.top === 'gold' ? ['gold'] : opts.top === 'silver' ? ['gold', 'silver'] : [];
   g.manualSeats = [0, 1, 2, 3];
   applyAction(g, { type: 'play', card: lead });
   return g;
@@ -296,6 +301,10 @@ const facing = (lead, hand, opts = {}) => {
   check('medium: void, the trick holds two serpents: it does not trump', med(facing('spice-10', ['silk-3', 'silk-7', 'amber-2']), 1) === 'amber-2');
   check('medium: the same hand with Amber as trumps (the ship at island 3) keeps the Silk for a discard', med(facing('spice-10', ['silk-3', 'silk-7', 'amber-2'], { ship: 2 }), 1) === 'silk-7');
   check('variant scoring=serpents: a trick is worth nothing, so it ducks where the standard bot wins', med(facing('spice-5', ['spice-8', 'spice-2', 'amber-3'], { rules: { SCORING: 'serpents' } }), 1) === 'spice-2' && med(facing('spice-5', ['spice-8', 'spice-2', 'amber-3']), 1) === 'spice-8');
+  const cubes = { CUBES: 'silver' };
+  check('medium: for a gold it trumps in over two serpents; with no cube left it does not', med(facing('spice-10', ['silk-3', 'silk-7', 'amber-2'], { rules: cubes, top: 'gold' }), 1) === 'silk-3' && med(facing('spice-10', ['silk-3', 'silk-7', 'amber-2'], { rules: cubes, top: 'none' }), 1) === 'amber-2');
+  const goldLead = position({ hands: [['silk-8', 'silk-7', 'silk-10', 'spice-1'], ['spice-2', 'pearls-2', 'amber-2', 'amber-5'], ['spice-4', 'pearls-3', 'amber-3', 'amber-6'], ['spice-6', 'pearls-6', 'amber-4', 'amber-7']], leader: 0 });
+  check('medium: leads a 1 for a silver, but its best trump from 7 to 9 for a gold', med(goldLead, 0) === 'spice-1' && (() => { goldLead.cubes[0] = ['gold']; return med(goldLead, 0) === 'silk-8'; })());
 }
 
 // ---------- 6. the archetypes ----------
