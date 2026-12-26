@@ -504,7 +504,7 @@ for (const n of [2, 3, 4, 5]) {
   check('R4.17 every play event carries its mode and the trumps', all.filter((e) => e.type === 'card-played').every((e) => ['lead', 'follow', 'trump', 'discard'].includes(e.mode) && SUITS.includes(e.trumps)));
   check('R4.17 every sail carries from, to and the islands sailed', all.filter((e) => e.type === 'sailed').every((e) => e.islands > 0 && e.to === (e.from + e.islands) % 8 && SUITS.includes(e.toCargo)));
   check('describe: a trump is named as one, and so is the new trump cargo', lines.some((l) => /trumps? with /.test(l)) && lines.some((l) => /^Sinbad sails \d islands?, from island \d \(\w+\) to island \d \(\w+\): \w+ is (trumps now|still trumps)\.$/.test(l)));
-  check('describe: a cube, what it scores, and the one it uncovers', lines.some((l) => /^(You take|\w+ takes) the silver cube from island \d \(\+1\)\. That uncovers the gold\.$/.test(l)) && lines.some((l) => /the gold cube from island \d \(\+2\)\.$/.test(l)));
+  check('describe: a cube, what it scores, and the one it uncovers', lines.some((l) => /^(You take|\w+ takes) the silver cube from island \d \(\+1\)\. That uncovers the gold\.$/.test(l)) && lines.some((l) => /the gold chest from island \d \(\+2\)\.$/.test(l)));
   const go = all[all.length - 1];
   check('game-over carries the ranking, the tiebreak flag and the shared flag', go.type === 'game-over' && Array.isArray(go.ranking) && typeof go.tiebreakUsed === 'boolean' && typeof go.shared === 'boolean');
 }

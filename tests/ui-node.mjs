@@ -82,7 +82,7 @@ const BAD = /undefined|NaN|\[object/;
   };
   const lead = position({ players: 3, hands: [['spice-4', 'pearls-1'], ['silk-3', 'amber-3'], ['spice-2', 'pearls-2']], leader: 0 });
   check('prompt: a lead names the prize and the trumps', /^You lead, for a silver cube\. .*Silk is trumps\.$/.test(turnPrompt(viewFor(lead, 0)))
-    && (() => { const x = cloneState(lead); x.cubes[0] = ['gold']; const y = cloneState(lead); y.cubes[0] = []; return /for a gold cube\./.test(turnPrompt(viewFor(x, 0))) && /^You lead\. No cubes are left here\. Play/.test(turnPrompt(viewFor(y, 0))); })()
+    && (() => { const x = cloneState(lead); x.cubes[0] = ['gold']; const y = cloneState(lead); y.cubes[0] = []; return /for a gold chest\./.test(turnPrompt(viewFor(x, 0))) && /^You lead\. No treasure is left here\. Play/.test(turnPrompt(viewFor(y, 0))); })()
     && /^You lead\. Play/.test(turnPrompt(viewFor(position({ players: 3, hands: [['spice-1', 'spice-2'], ['spice-3', 'silk-2'], ['spice-4', 'silk-3']], rules: { CUBES: 'none' } }), 0))), turnPrompt(viewFor(lead, 0)));
   check('prompt: must follow; the only card', /You hold Spice, so you must follow/.test(turnPrompt(t(['spice-3', 'spice-9', 'silk-3']))) && /Spice 3 is the only card you can play/.test(turnPrompt(t(['spice-3', 'silk-9', 'silk-3']))));
   check('prompt: void with a trump, and void without', /Silk is trumps and can win; any other card cannot/.test(turnPrompt(t(['silk-3', 'amber-9', 'amber-3']))) && /You have no trumps, so it cannot win/.test(turnPrompt(t(['pearls-3', 'amber-9', 'amber-3']))));
@@ -236,7 +236,7 @@ function diffKeys(a, b) {
   const how = howToPlayHtml();
   const steps = ['Play', 'Win', 'Take', 'Sail'];
   check('how to play: the four steps in order, the scoring and the 1 to 10 range', steps.every((k, i) => how.includes(`<h4>${k}</h4>`) && (i === 0 || how.indexOf(`<h4>${k}</h4>`) > how.indexOf(`<h4>${steps[i - 1]}</h4>`)))
-    && /\+1 per trick won, \+1 per silver cube, \+2 per gold cube, &minus;1 per serpent/.test(how) && /takes the top cube from Sinbad's island/.test(how) && /silver has to go before the gold/.test(how) && /One on every 1 and two on every 10/.test(how) && /one for a 1, two for a 10/.test(how) && /1 to 10/.test(how));
+    && /\+1 per trick won, \+1 per silver cube, \+2 per gold chest, &minus;1 per serpent/.test(how) && /the silver cube from Sinbad's island/.test(how) && /If the silver has gone, the gold chest is the prize/.test(how) && /One on every 1 and two on every 10/.test(how) && /one for a 1, two for a 10/.test(how) && /1 to 10/.test(how));
   check('landing: the panel marks the standard value and has a reset', /\(standard\)/.test(rulesPanelHtml(DEFAULT_SETUP)) && /data-action="reset-rules"/.test(html));
   check('landing: Play forced cards for me is off by default and explained', /Play forced cards for me/.test(html) && !/id="autoPlayForced" checked/.test(html));
   check('landing: How to play and the rule book link are on the page', /How to play/.test(html) && html.includes(RULEBOOK_URL) && howToPlayHtml().includes(RULEBOOK_URL));
@@ -337,14 +337,14 @@ function diffKeys(a, b) {
   check('ring: the middle names the trumps', /ring__trumps" data-cargo="silk"/.test(r0) && />Trumps</.test(r0));
   const marks = [...r0.matchAll(/data-island="(\d)"[\s\S]*?<\/li>/g)].map((m) => { const k = /isle__need"[^>]*>(\d)/.exec(m[0]); return k ? Number(k[1]) : 0; });
   check('ring: the next four islands say how many serpents would bring Sinbad there', JSON.stringify(marks) === '[0,1,2,3,4,0,0,0]', marks.join());
-  check('ring: every island is described for a screen reader, trumps and distance included', /aria-label="Island 1, Silk\. Sinbad is here: Silk is trumps\. A silver cube on a gold one\."/.test(r0) && /aria-label="Island 4, Pearls\. 3 serpents would bring Sinbad here\. A silver cube on a gold one\."/.test(r0));
-  check('ring: a stack on every island, and the prize in the middle and by the hand', (r0.match(/data-cubes="gold-silver"/g) || []).length === 8 && /ring__prize" data-prize="silver"/.test(r0) && /data-prize="silver"[^>]*aria-label="This trick is for a silver cube, worth 1"/.test(prizeChipHtml(mk(start))));
+  check('ring: every island is described for a screen reader, trumps and distance included', /aria-label="Island 1, Silk\. Sinbad is here: Silk is trumps\. A gold chest with a silver cube inside\."/.test(r0) && /aria-label="Island 4, Pearls\. 3 serpents would bring Sinbad here\. A gold chest with a silver cube inside\."/.test(r0));
+  check('ring: a chest on every island, and the prize in the middle and by the hand', (r0.match(/data-cubes="gold-silver"/g) || []).length === 8 && /ring__prize" data-prize="silver"/.test(r0) && /data-prize="silver"[^>]*aria-label="This trick is for a silver cube, worth 1"/.test(prizeChipHtml(mk(start))));
   {
     const x = cloneState(start); x.cubes[0] = []; x.cubes[1] = ['gold'];
     const h = ringHtml(mk(x));
-    check('ring: an island with only the gold left, and one with none', (h.match(/data-cubes="gold"/g) || []).length === 1 && (h.match(/data-cubes=/g) || []).length === 7 && /No cubes left\."/.test(h) && /data-prize="none"/.test(h) && /No cube</.test(prizeChipHtml(mk(x))));
+    check('ring: an island with only the gold left, and one with none', (h.match(/data-cubes="gold"/g) || []).length === 1 && (h.match(/data-cubes=/g) || []).length === 7 && /No treasure left\."/.test(h) && /data-prize="none"/.test(h) && /Nothing</.test(prizeChipHtml(mk(x))));
     const none = position({ hands: start.hands, rules: { CUBES: 'none' } });
-    check('CUBES=none: no cube, prize or cubes column anywhere', !/cube|prize/i.test(ringHtml(mk(none))) && prizeChipHtml(mk(none)) === '' && !/cube/i.test(seatHtml(mk(none), 0)));
+    check('CUBES=none: no cube, prize or cubes column anywhere', !/cube|chest|treasure|prize/i.test(ringHtml(mk(none))) && prizeChipHtml(mk(none)) === '' && !/cube|chest|treasure/i.test(seatHtml(mk(none), 0)));
   }
   check('ring: no serpents in the trick, no landing mark', !/is-landing/.test(r0));
   play(start, 'spice-4', 'spice-7', 'amber-10');

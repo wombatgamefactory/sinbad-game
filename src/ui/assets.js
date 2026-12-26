@@ -123,24 +123,26 @@ export function islandImg(face, cls = '') {
   return img(face, { cls: `islandimg ${cls}`.trim(), alt: `${SUIT_NAMES[cargo]} island`, label: SUIT_NAMES[cargo], w: 480, h: 335 });
 }
 
-/** The two cubes: face colours (top, left, right) and edge. Same drawing as the rule book's. */
-const CUBE_COLOURS = { silver: ['#f3f6f8', '#c3ccd4', '#93a0ac', '#4a535c'], gold: ['#ffe596', '#e9b233', '#b87f12', '#64430a'] };
-const cubeShape = (kind, dy = 0) => {
-  const [top, left, right, edge] = CUBE_COLOURS[kind];
-  const pts = (list) => list.map(([x, y]) => `${x},${y + dy}`).join(' ');
-  return `<g stroke="${edge}" stroke-width="1" stroke-linejoin="round"><polygon fill="${top}" points="${pts([[12, 1], [23, 7], [12, 13], [1, 7]])}"/><polygon fill="${left}" points="${pts([[1, 7], [12, 13], [12, 26], [1, 20]])}"/><polygon fill="${right}" points="${pts([[23, 7], [12, 13], [12, 26], [23, 20]])}"/></g>`;
-};
+/** The treasure: a gold chest, open, with or without the silver cube inside it. Same drawings as the rule book's (v11). */
+const EDGE = 'stroke="#64430a" stroke-width="1.1" stroke-linejoin="round"';
+const CHEST_BACK = '<path fill="#b87f12" d="M 3.5,18 V 7.5 Q 3.5,4 7,4 H 23 Q 26.5,4 26.5,7.5 V 18 Z"/><path fill="#7d520a" stroke="none" d="M 6.3,18 V 8.5 Q 6.3,6.8 8,6.8 H 22 Q 23.7,6.8 23.7,8.5 V 18 Z"/>';
+const CHEST_COINS = '<path fill="#ffd75e" d="M 4.5,18 Q 5,13 9,13.5 Q 11,9.5 15,10.5 Q 19,9.5 21,13.5 Q 25,13 25.5,18 Z"/>';
+const CHEST_FRONT = '<rect fill="#e9b233" x="2" y="18" width="26" height="12" rx="1.2"/><rect fill="#ffe596" x="1" y="16.5" width="28" height="4" rx="1"/><path fill="none" d="M 7.5,20.5 V 30 M 22.5,20.5 V 30"/><rect fill="#64430a" stroke="none" x="12.7" y="19" width="4.6" height="5.6" rx="1"/>';
+const CUBE_INSIDE = '<g stroke="#4a535c"><polygon fill="#ffffff" points="15,1 24,5.8 15,10.6 6,5.8"/><polygon fill="#ccd5dc" points="6,5.8 15,10.6 15,19 6,19"/><polygon fill="#98a5b1" points="24,5.8 15,10.6 15,19 24,19"/></g>';
+const CUBE_ALONE = '<g stroke="#4a535c" stroke-width="1" stroke-linejoin="round"><polygon fill="#f3f6f8" points="12,1 23,7 12,13 1,7"/><polygon fill="#c3ccd4" points="1,7 12,13 12,26 1,20"/><polygon fill="#93a0ac" points="23,7 12,13 12,26 23,20"/></g>';
+const chestShape = (withCube) => `<g ${EDGE}>${CHEST_BACK}${withCube ? CUBE_INSIDE : CHEST_COINS}${CHEST_FRONT}</g>`;
 
-/** One cube ('silver' | 'gold'), decorative: the words next to it carry the meaning. */
+/** One treasure: 'silver' is the cube, 'gold' the chest. Decorative: the words next to it carry the meaning. */
 export function cubeSvg(kind, cls = '') {
-  return `<svg class="cube cube--${kind} ${esc(cls)}" viewBox="0 0 24 27" aria-hidden="true" focusable="false">${cubeShape(kind)}</svg>`;
+  const gold = kind === 'gold';
+  return `<svg class="cube cube--${kind} ${esc(cls)}" viewBox="${gold ? '0 0 30 31' : '0 0 24 27'}" aria-hidden="true" focusable="false">${gold ? chestShape(false) : CUBE_ALONE}</svg>`;
 }
 
-/** The cubes left on an island, bottom first; '' when there are none. */
+/** What is left on an island: the chest with the cube in it, the chest, or (gold won first) the cube; '' when there is nothing. */
 export function cubeStackSvg(stack, cls = '') {
   if (!stack.length) return '';
-  const h = 27 + 13 * (stack.length - 1);
-  return `<svg class="cube cubestack ${esc(cls)}" data-cubes="${stack.join('-')}" style="aspect-ratio:24/${h}" viewBox="0 0 24 ${h}" aria-hidden="true" focusable="false">${stack.map((k, i) => cubeShape(k, 13 * (stack.length - 1 - i))).join('')}</svg>`;
+  const chest = stack.includes('gold');
+  return `<svg class="cube cubestack ${esc(cls)}" data-cubes="${stack.join('-')}" viewBox="${chest ? '0 0 30 31' : '0 0 24 27'}" aria-hidden="true" focusable="false">${chest ? chestShape(stack.includes('silver')) : CUBE_ALONE}</svg>`;
 }
 
 /** Sinbad's ship. */

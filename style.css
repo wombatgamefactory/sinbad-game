@@ -239,16 +239,20 @@ legend { font-weight: 700; padding: 0; margin-bottom: 4px; }
 .seat__cardsnum { font-family: var(--font-display); font-weight: 700; font-size: 1rem; color: var(--ink); font-variant-numeric: tabular-nums; }
 .seat__cards small { font-size: 0.55rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 1px; }
 
-/* cubes: on the islands, as the prize, and in front of the players */
+/* treasure (cubes in the code): on the islands, as the prize, and in front of the players */
 .cube { display: inline-block; width: 0.95em; height: auto; vertical-align: -0.18em; flex: none; }
-.isle__cubes { position: absolute; z-index: 2; left: 3px; bottom: 17px; width: 15px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75)); }
+.cube--gold { width: 1.2em; }
+.cube + .cube { margin-left: 3px; }
+.seat__cubes .cube + .cube { margin-left: 0; }
+.isle__cubes { position: absolute; z-index: 2; left: 2px; bottom: 17px; width: 22px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75)); }
 .ring__prize { display: inline-flex; align-items: center; gap: 5px; font-size: 0.86rem; line-height: 1.2; }
-.ring__prize .prize__cube { width: 17px; }
+.ring__prize .prize__cube { width: 20px; }
 .prize__pts { font-weight: 800; }
 .prizechip { --cg: var(--ink-2); }
-.prizechip .prize__cube { width: 17px; }
+.prizechip .prize__cube { width: 20px; }
 .seat__cubes { display: flex; flex-wrap: wrap; gap: 2px; }
 .seat__cubes .cube { width: 15px; }
+.seat__cubes .cube--gold { width: 19px; }
 
 /* the voyage arithmetic, big: +tricks  +cubes  -serpents  =  score */
 .calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto minmax(0, 1fr); align-items: end; gap: 2px; background: var(--paper); border-radius: 10px; padding: 4px 6px 3px; }
@@ -403,6 +407,8 @@ body[data-busy='1'] .trick { cursor: pointer; }
 .summary .num--serpents b { color: var(--bad); }
 .summary .num--cubes b { color: #8a6100; }
 .summary .num--cubes small { white-space: nowrap; }
+.summary .num--cubes .cube { width: 13px; margin-left: 1px; }
+.summary .num--cubes .cube--gold { width: 16px; }
 @media (max-width: 559px) {
   .summary .who .pad__avatar, .summary .num--tricks small, .summary .num--serpents small { display: none; }
   .summary th, .summary td { padding: 6px 2px; }
@@ -466,7 +472,7 @@ body[data-busy='1'] .trick { cursor: pointer; }
   .isle__cargo { font-size: 0.78rem; padding-top: 12px; }
   .isle__badge { width: 17px; height: 17px; }
   .isle__ships { --lift: 19px; }
-  .isle__cubes { left: 5px; bottom: 23px; width: 21px; }
+  .isle__cubes { left: 4px; bottom: 23px; width: 32px; }
   .ring__prize { font-size: 1rem; }
   .isle__num { width: 22px; height: 22px; font-size: 0.8rem; line-height: 22px; }
   .isle__need { font-size: 0.86rem; padding: 2px 7px; }

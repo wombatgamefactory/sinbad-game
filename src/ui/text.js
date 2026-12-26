@@ -93,7 +93,7 @@ export function playSituation(view) {
 export function turnPrompt(view) {
   const sit = playSituation(view);
   if (!sit) return '';
-  if (sit.kind === 'lead') return `You lead${sit.prize ? `, for a ${sit.prize} cube` : (sit.cubesOn ? '. No cubes are left here' : '')}. Play any card: everyone else must follow its cargo if they can. ${cargoName(sit.trumps)} is trumps.`;
+  if (sit.kind === 'lead') return `You lead${sit.prize ? `, for a ${sit.prize === 'gold' ? 'gold chest' : 'silver cube'}` : (sit.cubesOn ? '. No treasure is left here' : '')}. Play any card: everyone else must follow its cargo if they can. ${cargoName(sit.trumps)} is trumps.`;
   const only = sit.count === 1;
   if (sit.kind === 'follow') return only ? `${ledText(sit.led)}. ${cardName(sit.cards[0])} is the only card you can play.` : `${ledText(sit.led)}. You hold ${cargoName(sit.led)}, so you must follow.`;
   if (only) return `${ledText(sit.led)} and you have none. ${cardName(sit.cards[0])} is your last card.`;
@@ -139,7 +139,7 @@ export const points = (k) => `${k} point${k === 1 ? '' : 's'}`;
 
 /** Where Sinbad goes after the trick, for a previewCard() result: '' while there is no serpent in it. */
 function sailHint(pv) {
-  const next = pv.nextCube ? `, for a ${pv.nextCube}` : (pv.cubesOn ? ', no cube' : '');
+  const next = pv.nextCube ? `, for a ${pv.nextCube}` : (pv.cubesOn ? ', for no treasure' : '');
   if (!pv.serpents) return pv.final ? ` No serpents, so ${cargoName(pv.trumps)} stays trumps${next}.` : '';
   const to = `island ${pv.sailTo + 1} (${cargoName(pv.sailToCargo)})`;
   const then = pv.sailToCargo === pv.trumps ? `${cargoName(pv.trumps)} stays trumps` : `${cargoName(pv.sailToCargo)} becomes trumps`;
@@ -193,7 +193,7 @@ export function tiebreakText(result, names) {
   return head;
 }
 
-/** One-line summary of the voyage for the log (tricks, cubes, serpents): "Voyage 1: Ann +3 +2 -2 = 3, ...". */
+/** One-line summary of the voyage for the log (tricks, treasure, serpents): "Voyage 1: Ann +3 +2 -2 = 3, ...". */
 export function handEndText(ev, names) {
   const sgn = (x) => (x >= 0 ? `+${x}` : `${x}`); // plain ASCII: this is a log line
   const scores = ev.scores.map((x, s) => (ev.lines ? `${names[s]} ${sgn(ev.lines[s].trickScore)} ${sgn(ev.lines[s].cubeScore)} ${sgn(ev.lines[s].serpentScore)} = ${x}` : `${names[s]} ${x}`)).join(', ');

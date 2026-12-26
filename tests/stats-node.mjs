@@ -125,9 +125,9 @@ function finishedGame(seed, seatTypes, rules = {}) {
   check('summary: seat kind helper', seatKind({ type: 'human' }) === 'human' && seatKind({ type: 'bot', level: 'hard' }) === 'hard');
   const html = statsHtml({ games: [r1, r2] }, 'all');
   const h3 = [...html.matchAll(/<h3>(.*?)<\/h3>/g)].map((m) => m[1]);
-  check('stats screen: the sections', ['Win rate by seat type', 'Win rate by seat position', 'Scores by player count', 'Trumps, cubes and serpents', 'Ties and the tiebreak', 'By rules'].every((s) => h3.includes(s)), h3.join(' | '));
-  check('stats screen: Trumps, cubes and serpents shows its measures; the tiebreak reads final voyage, then shared',
-    ['Trumps played in', 'Tricks won by a trump played in', 'Times Sinbad sailed', 'Islands sailed', 'Times trumps changed', 'Serpents taken', 'Silver cubes won', 'Gold cubes won'].every((w) => html.includes(w)) && /most points in the final voyage/.test(html) && /shared/.test(html));
+  check('stats screen: the sections', ['Win rate by seat type', 'Win rate by seat position', 'Scores by player count', 'Trumps, treasure and serpents', 'Ties and the tiebreak', 'By rules'].every((s) => h3.includes(s)), h3.join(' | '));
+  check('stats screen: Trumps, treasure and serpents shows its measures; the tiebreak reads final voyage, then shared',
+    ['Trumps played in', 'Tricks won by a trump played in', 'Times Sinbad sailed', 'Islands sailed', 'Times trumps changed', 'Serpents taken', 'Silver cubes won', 'Gold chests won'].every((w) => html.includes(w)) && /most points in the final voyage/.test(html) && /shared/.test(html));
   check('stats screen: no rule words from other games or the earlier rules', !/summit|\bmob\b|sheep|chase|descent|climb|brumby|trooper|trades?\b|moor|compare variants/i.test(html));
   check('summary: Sinbad totals add up over the selection', (() => { const x = sum.extra; return x.trumpsPlayed === r1.trumps_played + r2.trumps_played && x.sails === r1.sails + r2.sails && x.serpents === r1.serpents + r2.serpents && x.silver === r1.silver + r2.silver && x.gold === r1.gold + r2.gold && x.silver > 0 && x.gold > 0 && x.voyages === r1.hands + r2.hands && x.playerVoyages === r1.hands * 4 + r2.hands * 3 && summarise([r1, r2], 'twins-apart').extra.sails === r2.sails; })());
   // Records from before the rules changed: kept, marked, never mixed in.
@@ -144,7 +144,7 @@ function finishedGame(seed, seatTypes, rules = {}) {
     const x = summarise(all);
     check('earlier games: counted as games, left out of the trumps, cubes and serpents totals', x.total === 4 && x.extra.games === 2 && x.extra.sails === r1.sails + r2.sails && x.byRules.map((r) => r.code).join() === 'std,earlier,earlier+trade-optional,twins-apart', x.byRules.map((r) => r.code).join());
     const page = statsHtml({ games: all });
-    check('earlier games: named on the stats screen; on their own they show no trumps section', /Earlier rules \(a ship each\)/.test(page) && /Earlier rules, trade-optional/.test(page) && !BAD.test(page) && !/Trumps, cubes and serpents/.test(statsHtml({ games: all }, 'earlier')) && !BAD.test(statsHtml({ games: all }, 'earlier')));
+    check('earlier games: named on the stats screen; on their own they show no trumps section', /Earlier rules \(a ship each\)/.test(page) && /Earlier rules, trade-optional/.test(page) && !BAD.test(page) && !/Trumps, treasure and serpents/.test(statsHtml({ games: all }, 'earlier')) && !BAD.test(statsHtml({ games: all }, 'earlier')));
     const row = gameToRow(all[0]); const at = (c) => row[CSV_COLUMNS.indexOf(c)];
     check('earlier games: the CSV leaves blank what meant something else then', row.length === CSV_COLUMNS.length && at('sails') === '' && at('trumps_played') === '' && at('rule_twins') === '' && at('rule_voyages') === 'players' && at('serpents') === r1.serpents && at('silver_cubes') === '' && at('gold_by_seat') === '');
   }

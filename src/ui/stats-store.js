@@ -266,7 +266,7 @@ const tally = () => ({ seats: 0, wins: 0, totalSum: 0 });
 /**
  * Pure aggregation for the stats screen. `filter` is 'all' or a rules_code; the by-rules table
  * always covers every game so the codes can be compared side by side.
- * `extra` holds the Sinbad totals (trumps, sails, serpents ...) for the "Trumps, cubes and serpents" section; games
+ * `extra` holds the Sinbad totals (trumps, sails, serpents ...) for the "Trumps, treasure and serpents" section; games
  * from before the rules changed are left out of it.
  */
 export function summarise(allGames, filter = 'all') {

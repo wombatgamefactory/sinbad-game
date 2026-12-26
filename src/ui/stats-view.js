@@ -66,12 +66,12 @@ export function statsHtml(data, filter = 'all') {
     ${table(['Position', 'Seats played', 'Wins', 'Win rate', 'Avg total score'], posRows)}
     <h3>Scores by player count</h3>
     ${table(['Players', 'Games', 'Avg score per voyage', 'Avg margin', 'Avg winning score'], playerRows)}
-    ${ex.games ? `<h3>Trumps, cubes and serpents</h3>
+    ${ex.games ? `<h3>Trumps, treasure and serpents</h3>
     <p class="st__muted">A trump played in is a trump put on another cargo's lead by a player who could not follow. Sinbad sails after every trick with a serpent in it, one island for each.</p>
     ${table(['Measure', 'Total', 'Per voyage'], [
       ['Trumps played in', ex.trumpsPlayed], ['Tricks won by a trump played in', ex.trumpWins], ['Times Sinbad sailed', ex.sails],
       ['Islands sailed', ex.islandsSailed], ['Times trumps changed', ex.trumpChanges], ['Serpents taken', ex.serpents],
-      ['Silver cubes won', ex.silver], ['Gold cubes won', ex.gold],
+      ['Silver cubes won', ex.silver], ['Gold chests won', ex.gold],
     ].map(([label, n]) => `<tr><th scope="row">${label}</th><td>${n}</td><td>${num(ex.voyages ? n / ex.voyages : null, 2)}</td></tr>`))}
     <p>Over ${ex.voyages} voyage${ex.voyages === 1 ? '' : 's'} and ${ex.tricks} tricks: <b>${pct(ex.trumpWins, ex.tricks)}</b> of tricks were won by a trump played in, and Sinbad sailed after <b>${pct(ex.sails, ex.tricks)}</b> of them.${small(ex.games)}</p>` : ''}
     <h3>Ties and the tiebreak</h3>

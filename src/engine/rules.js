@@ -5,9 +5,9 @@
 // 40 cargo cards: four cargoes x 1-10. Serpents on every 1 (one) and every 10 (two). A ring of 8
 // islands (two per cargo) and ONE ship, Sinbad's: the cargo of his island is trumps. Follow the led
 // cargo if you can; if not, play anything. The highest trump wins, else the highest card of the led
-// cargo. Every island starts with a gold cube and a silver cube on top of it: the winner takes the top cube
+// cargo. Every island starts with a gold chest and a silver cube inside it (cubes in the code): the winner takes the top one
 // of Sinbad's island, and only then does the ship sail, clockwise, one island for every serpent in the trick.
-// +1 per trick, +1 per silver cube, +2 per gold cube, -1 per serpent taken.
+// +1 per trick, +1 per silver cube, +2 per gold chest, -1 per serpent taken.
 //
 // Vocabulary in code: a "suit" is a CARGO (SUITS = CARGOES), a "hand" in the shared plumbing
 // (state.handNo, state.handLog, params.handsPerGame) is a VOYAGE. Events use voyage names.
@@ -96,11 +96,11 @@ export const VARIANTS = [
   { id: 'V3', name: 'SCORING', code: 'scoring', values: ['tricks', 'serpents'], implemented: ['tricks', 'serpents'],
     default: 'tricks', rule: 'R5.2, R13.3', label: 'Scoring',
     valueLabels: { tricks: '+1 a trick', serpents: 'Tricks score nothing' },
-    description: 'Tricks score nothing: a voyage scores only its cubes and -1 for each serpent on your face-up cards.' },
+    description: 'Tricks score nothing: a voyage scores only its treasure and -1 for each serpent on your face-up cards.' },
   { id: 'V4', name: 'CUBES', code: 'cubes', values: ['silver', 'gold', 'none'], implemented: ['silver', 'gold', 'none'],
-    default: 'silver', rule: 'R3.6, R4.9, R13.4', label: 'Cubes',
-    valueLabels: { silver: 'Silver on top', gold: 'Gold on top', none: 'No cubes' },
-    description: 'Gold on top: the gold cube of an island is won before its silver. No cubes: the islands only set trumps.' },
+    default: 'silver', rule: 'R3.6, R4.9, R13.4', label: 'Treasure',
+    valueLabels: { silver: 'Silver first', gold: 'Gold first', none: 'No treasure' },
+    description: 'Gold first: the gold chest of an island is won before its silver cube. No treasure: the islands only set trumps.' },
 ];
 
 /** R3.6 the cubes each island starts with, bottom first, by CUBES value. */

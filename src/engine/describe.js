@@ -58,7 +58,7 @@ export function describeEvent(ev, names) {
       return `Voyage ${ev.voyage} of ${ev.handsPerGame}: ${d} ${verb(d, 'deals')} ${ev.handSize} cards each.${aside} ${l} ${verb(l, 'leads')} the first trick.`;
     }
     case 'ring-laid':
-      return `A fresh ring of islands: ${ev.ring.map((c, i) => `${i + 1} ${SUIT_NAMES[c]}`).join(', ')}. Sinbad starts at ${islandName(ev.ship, ev.ring)}: ${SUIT_NAMES[ev.trumps]} is trumps.${ev.cubes[0].length ? ' Every island has its cubes, a gold and a silver.' : ''}`;
+      return `A fresh ring of islands: ${ev.ring.map((c, i) => `${i + 1} ${SUIT_NAMES[c]}`).join(', ')}. Sinbad starts at ${islandName(ev.ship, ev.ring)}: ${SUIT_NAMES[ev.trumps]} is trumps.${ev.cubes[0].length ? ' Every island has a gold chest with a silver cube inside.' : ''}`;
     case 'card-played': {
       const s = who(ev.seat);
       const c = cardName(ev.card);
@@ -75,7 +75,7 @@ export function describeEvent(ev, names) {
     }
     case 'cube-taken': {
       const s = who(ev.seat);
-      return `${s} ${verb(s, 'takes')} the ${ev.cube} cube from island ${ev.island + 1} (+${ev.points}).${ev.next ? ` That uncovers ${ev.next === 'gold' ? 'the gold' : 'the silver'}.` : ''}`;
+      return `${s} ${verb(s, 'takes')} the ${ev.cube === 'gold' ? 'gold chest' : 'silver cube'} from island ${ev.island + 1} (+${ev.points}).${ev.next ? ` That uncovers ${ev.next === 'gold' ? 'the gold' : 'the silver'}.` : ''}`;
     }
     case 'serpent-taken': {
       const s = who(ev.seat);
@@ -86,7 +86,7 @@ export function describeEvent(ev, names) {
       return `Sinbad sails ${plural(ev.islands, 'island', 'islands')}, from island ${ev.from + 1} (${SUIT_NAMES[ev.fromCargo]}) to island ${ev.to + 1} (${SUIT_NAMES[ev.toCargo]}): ${how}.`;
     }
     case 'voyage-ended': {
-      const parts = ev.lines.map((l, s) => `${who(s)} ${signed(l.trickScore)} tricks ${signed(l.cubeScore)} cubes ${signed(l.serpentScore)} serpents = ${l.score}`);
+      const parts = ev.lines.map((l, s) => `${who(s)} ${signed(l.trickScore)} tricks ${signed(l.cubeScore)} treasure ${signed(l.serpentScore)} serpents = ${l.score}`);
       return `Voyage ${ev.voyage} is over. ${parts.join('; ')}.`;
     }
     case 'game-over': {

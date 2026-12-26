@@ -56,12 +56,12 @@ const PLAYTEST_TEXT = {
   SCORING: {
     label: 'Scoring',
     values: { tricks: '+1 a trick', serpents: 'Tricks score nothing' },
-    description: 'Standard: every trick you win scores +1, on top of its cube and less its serpents. Alternative: the trick itself scores nothing, so only cubes and serpents count.',
+    description: 'Standard: every trick you win scores +1, on top of its treasure and less its serpents. Alternative: the trick itself scores nothing, so only treasure and serpents count.',
   },
   CUBES: {
-    label: 'Cubes',
-    values: { silver: 'Silver on top', gold: 'Gold on top', none: 'No cubes' },
-    description: 'What there is to win on each island. Standard: a gold cube with a silver on top, so the silver has to go before anyone can win the gold. Alternatives: the gold on top, so it goes first; or no cubes at all, so the islands only set trumps.',
+    label: 'Treasure',
+    values: { silver: 'Silver first', gold: 'Gold first', none: 'No treasure' },
+    description: 'What there is to win on each island. Standard: a gold chest with a silver cube inside, and the silver has to go before anyone can win the gold. Alternatives: the gold chest goes first; or no treasure at all, so the islands only set trumps.',
   },
 };
 
@@ -80,24 +80,24 @@ const CARGO_LINE = SUITS.map((k) => `<li>${badgeImg(k, 'how__badge')}<span>${esc
 /** The rules in plain steps: the setup, a trick in four steps, scoring and the rule book link. */
 export function howToPlayHtml() {
   return `<div class="how">
-    <p class="how__lead">One ship, eight islands, four cargoes. <b>Sinbad's island sets the trumps and the prize</b>, and every serpent played sends him on. Win the cubes, dodge the serpents, and steer him somewhere that suits you.</p>
+    <p class="how__lead">One ship, eight islands, four cargoes. <b>Sinbad's island sets the trumps and the prize</b>, and every serpent played sends him on. Win the treasure, dodge the serpents, and steer him somewhere that suits you.</p>
     <div class="how__cards">
       <div class="how__fact"><b>40 cards</b><span>Four cargoes numbered <strong>1 to 10</strong></span>
         <ul class="how__suits" aria-label="The four cargoes">${CARGO_LINE}</ul></div>
       <div class="how__fact"><b>Serpents</b><span>One on every 1 and two on every 10: twelve in all</span></div>
-      <div class="how__fact"><b>Cubes ${cubeSvg('silver')}${cubeSvg('gold')}</b><span>A gold on every island, with a silver on top of it</span></div>
+      <div class="how__fact"><b>Treasure ${cubeSvg('silver')}${cubeSvg('gold')}</b><span>A gold chest on every island, with a silver cube inside</span></div>
     </div>
     <h3 class="how__sub">Before the first trick</h3>
-    <p>Eight island cards, two of each cargo, are laid in a ring, each with a gold cube and a silver cube on top. Sinbad's ship starts on the first one. The player left of the dealer leads.</p>
+    <p>Eight island cards, two of each cargo, are laid in a ring, each with a gold chest and a silver cube inside it. Sinbad's ship starts on the first one. The player left of the dealer leads.</p>
     <h3 class="how__sub">Playing a trick</h3>
     <ol class="how__steps">
       <li><h4>Play</h4><p>The leader plays any card. Everyone else must follow its cargo if they can. If you can't, play any card: a trump, or anything else.</p></li>
       <li><h4>Win</h4><p>The highest trump wins. If there are no trumps in the trick, the highest card of the cargo led wins.</p></li>
-      <li><h4>Take</h4><p>The winner takes the top cube from Sinbad's island, if there is one, and the cards. The silver has to go before the gold. Serpent cards lie face up in front of the winner. The winner leads next.</p></li>
-      <li><h4>Sail</h4><p>Sinbad sails clockwise, one island for every serpent in the trick: one for a 1, two for a 10. The island where he stops sets the next trick's trumps and prize. No serpents? He stays, and you play for the next cube down.</p></li>
+      <li><h4>Take</h4><p>The winner takes the cards, and the silver cube from Sinbad's island. If the silver has gone, the gold chest is the prize. Serpent cards lie face up in front of the winner. The winner leads next.</p></li>
+      <li><h4>Sail</h4><p>Sinbad sails clockwise, one island for every serpent in the trick: one for a 1, two for a 10. The island where he stops sets the next trick's trumps and prize. No serpents? He stays, and you play for what is left there.</p></li>
     </ol>
     <h3 class="how__sub">Scoring</h3>
-    <p class="how__score">Each voyage: <b>+1 per trick won, +1 per silver cube, +2 per gold cube, &minus;1 per serpent</b>. A voyage ends when hands are empty; then a fresh ring is laid with all its cubes and the deal passes left. The game lasts one voyage per player (four at two players). The highest total wins; a tie goes to the most points in the final voyage, then is shared.</p>
+    <p class="how__score">Each voyage: <b>+1 per trick won, +1 per silver cube, +2 per gold chest, &minus;1 per serpent</b>. A voyage ends when hands are empty; then a fresh ring is laid, with a full chest on every island, and the deal passes left. The game lasts one voyage per player (four at two players). The highest total wins; a tie goes to the most points in the final voyage, then is shared.</p>
     <p class="how__link"><a href="${RULEBOOK_URL}" target="_blank" rel="noopener" data-action="rulebook">Read the full rule book (PDF)</a></p>
   </div>`;
 }
