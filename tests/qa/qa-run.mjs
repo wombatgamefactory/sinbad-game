@@ -204,7 +204,7 @@ await scenario('Static: every referenced path is an exact-case match; lower-case
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/manifest.json'), 'utf8'));
   check('manifest has no absolute or Windows paths', manifest.assets.every((a) => !/^([A-Za-z]:|[\\/])/.test(a.file) && !/\\/.test(a.file)));
   check('manifest files marked real or placeholder are served', manifest.assets.filter((a) => a.status !== 'missing').every((a) => served.has(`${SUB}/assets/${a.file}`)));
-  check('names are lower-case with no spaces (README aside)', [...served].every((f) => !/\s/.test(f) && (f === `${SUB}/README.md` || f === f.toLowerCase())));
+  check('names are lower-case with no spaces (README and LICENSE aside)', [...served].every((f) => !/\s/.test(f) && (f === `${SUB}/README.md` || f === `${SUB}/LICENSE.md` || f === f.toLowerCase())));
   const big = [...served].filter((f) => fs.statSync(path.join(SITE, f)).size > 500 * 1024 && !/\/rules\/[a-z0-9-]+\.pdf$/.test(f));
   check('no file over 500 KB except the printed rule book', big.length === 0, big.join(', '));
 });

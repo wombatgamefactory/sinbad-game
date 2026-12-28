@@ -1,7 +1,7 @@
 // game-config.js - the one place a game's name, slug and public address live in code.
 //
-// Tests read these constants instead of hard-coding the name. The rule book is v11
-// (rules/sinbad-rule-book-v11.pdf).
+// Tests read these constants instead of hard-coding the name. The rule book is v12
+// (rules/sinbad-rule-book-v12.pdf).
 
 /** Display name. */
 export const GAME_NAME = 'The Voyages of Sinbad';
@@ -12,9 +12,9 @@ export const GAME_TAGLINE = 'Sail for silver. Come back for gold.';
 /** Where the finished game is published (trailing slash). */
 export const PUBLISH_URL = 'https://www.wombatgamefactory.com/sinbad-game/';
 /** The rule book the landing page and the How to play dialog link to (a file under rules/). */
-export const RULEBOOK_URL = 'rules/sinbad-rule-book-v11.pdf';
+export const RULEBOOK_URL = 'rules/sinbad-rule-book-v12.pdf';
 /** Footer line under the setup form. */
-export const FOOTER_VERSION = 'Prototype';
+export const FOOTER_VERSION = '© 2026 Dean Morris. All rights reserved. · Prototype';
 
 /** The public contact address for bug reports (never a personal address). */
 export const CONTACT_EMAIL = 'info@wombatgamefactory.com';

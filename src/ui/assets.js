@@ -123,7 +123,7 @@ export function islandImg(face, cls = '') {
   return img(face, { cls: `islandimg ${cls}`.trim(), alt: `${SUIT_NAMES[cargo]} island`, label: SUIT_NAMES[cargo], w: 480, h: 335 });
 }
 
-/** The treasure: a gold chest, open, with or without the silver cube inside it. Same drawings as the rule book's (v11). */
+/** The treasure: a gold chest, open, with or without the silver cube inside it. Same drawings as the rule book's (v12). */
 const EDGE = 'stroke="#64430a" stroke-width="1.1" stroke-linejoin="round"';
 const CHEST_BACK = '<path fill="#b87f12" d="M 3.5,18 V 7.5 Q 3.5,4 7,4 H 23 Q 26.5,4 26.5,7.5 V 18 Z"/><path fill="#7d520a" stroke="none" d="M 6.3,18 V 8.5 Q 6.3,6.8 8,6.8 H 22 Q 23.7,6.8 23.7,8.5 V 18 Z"/>';
 const CHEST_COINS = '<path fill="#ffd75e" d="M 4.5,18 Q 5,13 9,13.5 Q 11,9.5 15,10.5 Q 19,9.5 21,13.5 Q 25,13 25.5,18 Z"/>';

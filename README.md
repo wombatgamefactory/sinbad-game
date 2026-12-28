@@ -20,7 +20,7 @@ A trick-taking card game for 2 to 5 players (best with 3 or 4), played in the br
 - **Scoring.** A voyage (one deal) scores +1 for every trick you won, +1 for every silver cube, +2 for every gold chest and -1 for every serpent on the cards you won. Scores can go negative.
 - A game is one voyage per player (four voyages at two players), and the deal passes left each time. The highest total wins. If totals are tied, the tied player with the most points in the final voyage wins; if that is level too, the win is shared.
 
-The printed rule book is in [`rules/`](rules/sinbad-rule-book-v11.pdf), and the page has a short how-to-play.
+The printed rule book is in [`rules/`](rules/sinbad-rule-book-v12.pdf), and the page has a short how-to-play.
 
 ## What is in the game
 
@@ -111,3 +111,7 @@ The engine never touches the page, so the same code runs in the browser, in the 
 ## Credits
 
 Game design and development: Wombat Game Factory.
+
+## Copyright
+
+© 2026 Dean Morris. All rights reserved. See [LICENSE](LICENSE.md).
